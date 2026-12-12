@@ -200,6 +200,21 @@ internal sealed class MpvController : IDisposable
 
     public void SetRepeat(bool repeat) => SetProperty("loop-file", repeat ? "inf" : "no");
 
+    public void SetPreviewWindow(double? end, double? loopFrom = null)
+    {
+        // The decoder stops at the boundary even when the UI thread is busy.
+        // Release both limits before scrubbing or returning to normal playback.
+        SetProperty("ab-loop-b", "no");
+        SetProperty("ab-loop-a", "no");
+        SetProperty("end", end.HasValue && !loopFrom.HasValue
+            ? end.Value.ToString("0.######", CultureInfo.InvariantCulture) : "none");
+        if (loopFrom.HasValue && end.HasValue)
+        {
+            SetProperty("ab-loop-a", loopFrom.Value.ToString("0.######", CultureInfo.InvariantCulture));
+            SetProperty("ab-loop-b", end.Value.ToString("0.######", CultureInfo.InvariantCulture));
+        }
+    }
+
     public void SetBrightness(double value) => SetPictureValue("brightness", value);
 
     public void SetContrast(double value) => SetPictureValue("contrast", value);
@@ -472,7 +487,7 @@ internal sealed class MpvController : IDisposable
                 var endFile = Marshal.PtrToStructure<MpvEventEndFile>(mpvEvent.Data);
                 if (endFile.Error < 0)
                 {
-                    _onError?.Invoke(Localization.Strings.Get("Error_PlaybackFailed"));
+                    _onError?.Invoke(MpvNative.ErrorString(endFile.Error));
                 }
             }
         }

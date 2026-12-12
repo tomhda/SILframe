@@ -74,191 +74,278 @@
             </StackPanel>
         </Grid>
 
-        <Border x:Name="EditorPanel" Grid.Row="1" Padding="12,10,12,12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" VerticalAlignment="Top" Visibility="Collapsed">
-            <Grid ColumnDefinitions="*,376" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
-                <Grid Grid.Row="0" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto,*">
-                    <TextBlock x:Uid="EditorTitle" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Button x:Name="MarkTrimStartButton" x:Uid="MarkTrimStartButton" Width="40" Height="40" Padding="0" Click="MarkTrimStartButton_Click">
-                            <Viewbox Width="23" Height="23"><Canvas Width="20" Height="20">
-                                <Path Data="M9,2.5 H4.5 V17.5 H9" Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="2.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                <Rectangle Canvas.Left="12.6" Canvas.Top="5" Width="2.2" Height="12.5" RadiusX="1.1" RadiusY="1.1" Fill="#FFFFC000" />
-                                <Ellipse Canvas.Left="10.9" Canvas.Top="1.6" Width="5.6" Height="5.6" Fill="#FFFFC000" />
-                            </Canvas></Viewbox>
-                        </Button>
-                        <Button x:Name="EditPlayButton" x:Uid="EditPlayButton" Width="44" Height="40" Padding="0" Click="PlayButton_Click">
-                            <FontIcon x:Name="EditPlayIcon" Glyph="&#xE768;" FontSize="17" />
-                        </Button>
-                        <Button x:Name="MarkTrimEndButton" x:Uid="MarkTrimEndButton" Width="40" Height="40" Padding="0" Click="MarkTrimEndButton_Click">
-                            <Viewbox Width="23" Height="23"><Canvas Width="20" Height="20">
-                                <Rectangle Canvas.Left="5.2" Canvas.Top="5" Width="2.2" Height="12.5" RadiusX="1.1" RadiusY="1.1" Fill="#FFFFC000" />
-                                <Ellipse Canvas.Left="3.5" Canvas.Top="1.6" Width="5.6" Height="5.6" Fill="#FFFFC000" />
-                                <Path Data="M11,2.5 H15.5 V17.5 H11" Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="2.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                            </Canvas></Viewbox>
-                        </Button>
-                        <Rectangle Width="1" Fill="{ThemeResource ControlStrokeColorDefaultBrush}" Margin="0,8" />
-                        <Button x:Name="SplitButton" x:Uid="SplitButton" Width="40" Height="40" Padding="0" Click="SplitButton_Click" IsEnabled="False">
-                            <FontIcon Glyph="&#xE8C6;" FontSize="16" />
-                        </Button>
-                        <Button x:Name="DeleteSegmentButton" x:Uid="DeleteSegmentButton" Width="40" Height="40" Padding="0" Click="DeleteSegmentButton_Click" IsEnabled="False">
-                            <FontIcon x:Name="DeleteSegmentIcon" Glyph="&#xE74D;" FontSize="15" />
-                        </Button>
-                        <Button x:Name="MergeSegmentButton" x:Uid="MergeSegmentButton" Width="40" Height="40" Padding="0" Click="MergeSegmentButton_Click" IsEnabled="False">
-                            <Viewbox Width="22" Height="22"><Canvas Width="20" Height="20">
-                                <Path Data="M2,10 H7.5 M5.3,7.6 L7.7,10 L5.3,12.4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                <Path Data="M18,10 H12.5 M14.7,7.6 L12.3,10 L14.7,12.4" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                <Path Data="M10,3 V17" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeDashArray="1.6,1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                            </Canvas></Viewbox>
-                        </Button>
-                        <Rectangle Width="1" Fill="{ThemeResource ControlStrokeColorDefaultBrush}" Margin="0,8" />
-                        <Button x:Name="EditSaveFrameButton" x:Uid="EditSaveFrameButton" Width="40" Height="40" Padding="0" Click="SaveFrameButton_Click">
-                            <FontIcon Glyph="&#xE722;" FontSize="16" />
-                        </Button>
-                                        </StackPanel>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button x:Name="CancelEditButton" x:Uid="CancelEditButton" Height="32" Padding="10,0" Click="ResetEditButton_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE777;" FontSize="13" /><TextBlock x:Uid="CancelEditLabel" /></StackPanel>
-                        </Button>
-                        <Button x:Name="CloseEditButton" x:Uid="CloseEditButton" Width="36" Height="32" Padding="0" Click="EditButton_Click">
-                            <FontIcon Glyph="&#xE711;" FontSize="13" />
-                        </Button>
-                    </StackPanel>
-                </Grid>
+        <ScrollViewer x:Name="EditorPanel" Grid.Row="1" VerticalAlignment="Top" Visibility="Collapsed"
+                      HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+            <Grid x:Name="EditorContent" MinWidth="360" RowDefinitions="Auto,Auto,Auto,Auto,Auto" SizeChanged="EditorContent_SizeChanged">
+                <Grid.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Default">
+                                <SolidColorBrush x:Key="EditorSurface" Color="#1A1B1D"/>
+                                <SolidColorBrush x:Key="PlayheadTimeBrush" Color="#FFCC37"/>
+                                <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#FFC06B"/>
+                                <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#29FFAA44"/>
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Light">
+                                <SolidColorBrush x:Key="EditorSurface" Color="#F5F5F6"/>
+                                <SolidColorBrush x:Key="PlayheadTimeBrush" Color="#835600"/>
+                                <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#854000"/>
+                                <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#3DFFA434"/>
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast">
+                                <SolidColorBrush x:Key="EditorSurface" Color="{ThemeResource SystemColorWindowColor}"/>
+                                <SolidColorBrush x:Key="PlayheadTimeBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                        <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#241707"/>
+                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#FFBA61"/>
+                        <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#241707"/>
+                        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#E79528"/>
+                        <Style x:Key="EditTool" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                            <Setter Property="Height" Value="36"/>
+                            <Setter Property="Padding" Value="10,0"/>
+                            <Setter Property="CornerRadius" Value="5"/>
+                        </Style>
+                        <Style x:Key="EditIcon" TargetType="Button" BasedOn="{StaticResource EditTool}">
+                            <Setter Property="Width" Value="36"/>
+                            <Setter Property="Padding" Value="0"/>
+                        </Style>
+                        <Style x:Key="EditDivider" TargetType="Rectangle">
+                            <Setter Property="Height" Value="18"/>
+                            <Setter Property="Width" Value="1"/>
+                            <Setter Property="Margin" Value="9,0"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                        </Style>
+                    </ResourceDictionary>
+                </Grid.Resources>
 
-                <Grid Grid.Row="1" Grid.ColumnSpan="2" RowDefinitions="64,Auto">
-                    <Canvas x:Name="TrimTimelineCanvas" x:Uid="TrimTimelineCanvas" Grid.Row="0" Height="64" MinHeight="64" Background="Transparent"
-                            SizeChanged="TrimTimelineCanvas_SizeChanged"
-                            PointerPressed="TrimTimelineCanvas_PointerPressed"
-                            PointerMoved="TrimTimelineCanvas_PointerMoved"
-                            PointerReleased="TrimTimelineCanvas_PointerReleased"
-                            PointerCanceled="TrimTimelineCanvas_PointerCanceled"
-                            PointerCaptureLost="TrimTimelineCanvas_PointerCaptureLost"
-                           >
-                        <Border x:Name="TrimTimelineBase" Height="52" CornerRadius="5" Background="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1" IsHitTestVisible="False">
-                            <Canvas x:Name="TrimThumbnailStrip" IsHitTestVisible="False" />
-                        </Border>
-                        <Border x:Name="TrimTimelineBefore" Height="52" CornerRadius="5,0,0,5" Background="#AA000000" IsHitTestVisible="False" />
-                        <Border x:Name="TrimTimelineSelection" Height="52" Background="#180078D4" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="2" IsHitTestVisible="False" />
-                        <Border x:Name="TrimTimelineAfter" Height="52" CornerRadius="0,5,5,0" Background="#AA000000" IsHitTestVisible="False" />
-                        <Border x:Name="TrimStartHandle" x:Uid="TrimStartHandle" Width="20" Height="48" CornerRadius="4" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="3" IsHitTestVisible="False" />
-                        <Border x:Name="TrimEndHandle" x:Uid="TrimEndHandle" Width="20" Height="48" CornerRadius="4" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="3" IsHitTestVisible="False" />
-                        <Border x:Name="TrimPlayheadLine" x:Uid="TrimPlayheadLine" Width="7" Height="62" CornerRadius="3" Background="#FFFFC000" BorderBrush="#FF141414" BorderThickness="1" IsHitTestVisible="False" />
-                        <Border x:Name="TrimPlayheadKnob" x:Uid="TrimPlayheadKnob" Width="16" Height="16" CornerRadius="8" Background="#FFFFC000" BorderBrush="#FF141414" BorderThickness="2" IsHitTestVisible="False" />
-                    </Canvas>
-                    <Grid Grid.Row="1" ColumnDefinitions="*,*,*" Margin="8,0">
-                        <TextBlock x:Name="TrimStartReadout" x:Uid="TrimStartReadout" VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock x:Name="TrimPlayheadReadout" x:Uid="TrimPlayheadReadout" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" Foreground="#FFFFC000" />
-                        <TextBlock x:Name="TrimEndReadout" x:Uid="TrimEndReadout" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </Grid>
-                </Grid>
-
-                <ScrollViewer Grid.Row="2" Grid.Column="0" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Top">
-                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,2,0,12">
-                        <StackPanel x:Name="SegmentGroup" Spacing="5" Visibility="Collapsed">
-                            <TextBlock x:Uid="SegmentGroupLabel" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <Grid Height="36"><TextBlock x:Name="SegmentReadoutText" Text="1 / 1" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" /></Grid>
-                        </StackPanel>
-                        <Rectangle x:Name="SegmentSeparator" Width="1" Fill="{ThemeResource ControlStrokeColorDefaultBrush}" Margin="0,2" Visibility="Collapsed" />
-                        <StackPanel Spacing="5">
-                            <TextBlock x:Uid="RangeGroupLabel" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock x:Uid="TrimStartLabel" VerticalAlignment="Center" />
-                                <NumberBox x:Name="TrimStartBox" x:Uid="TrimStartBox" Width="110" Height="36" Minimum="0" Value="0" SmallChange="0.1" LargeChange="1" SpinButtonPlacementMode="Compact" />
-                                <TextBlock x:Uid="TrimEndLabel" VerticalAlignment="Center" Margin="4,0,0,0" />
-                                <NumberBox x:Name="TrimEndBox" x:Uid="TrimEndBox" Width="110" Height="36" Minimum="0" Value="0" SmallChange="0.1" LargeChange="1" SpinButtonPlacementMode="Compact" />
-                            </StackPanel>
-                        </StackPanel>
-                        <Rectangle Width="1" Fill="{ThemeResource ControlStrokeColorDefaultBrush}" Margin="0,2" />
-                        <StackPanel Spacing="5">
-                            <TextBlock x:Uid="ScreenGroupLabel" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Button x:Name="CropModeButton" x:Uid="CropModeButton" Height="36" Padding="10,0" Click="CropModeButton_Click" IsEnabled="False">
-                                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7A8;" FontSize="15" /><TextBlock x:Name="CropModeButtonText" x:Uid="CropModeButtonText" /></StackPanel>
-                                </Button>
-                                <Button x:Name="CropResetButton" x:Uid="CropResetButton" Height="36" Padding="10,0" Click="CropResetButton_Click" IsEnabled="False" />
-                                <Button x:Name="RotateButton" x:Uid="RotateButton" MinWidth="64" Height="36" Padding="10,0" Click="RotateButton_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7AD;" FontSize="15" /><TextBlock x:Name="RotateButtonText" Text="0°" /></StackPanel>
-                                </Button>
-                                <DropDownButton x:Name="ZoomButton" x:Uid="ZoomButton" MinWidth="64" Height="36" Padding="10,0">
-                                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE71E;" FontSize="15" /><TextBlock x:Name="ZoomFactorText" Text="1×" /></StackPanel>
-                                    <DropDownButton.Flyout>
-                                        <Flyout>
-                                            <StackPanel Width="248" Spacing="8">
-                                                <Grid ColumnDefinitions="*,Auto">
-                                                    <TextBlock x:Uid="ZoomFlyoutTitle" VerticalAlignment="Center" />
-                                                    <TextBlock x:Name="ZoomFlyoutReadout" Grid.Column="1" Text="1×" VerticalAlignment="Center" FontWeight="SemiBold" />
-                                                </Grid>
-                                                <Slider x:Name="ZoomSlider" x:Uid="ZoomSlider" Minimum="1" Maximum="4" Value="1" StepFrequency="0.1" SmallChange="0.1" LargeChange="0.5" />
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                    <TextBlock x:Uid="ZoomFlyoutHint" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                                    <Button x:Name="ZoomResetButton" x:Uid="ZoomResetButton" Grid.Column="1" Height="32" Padding="10,0" Click="ZoomResetButton_Click" />
-                                                </Grid>
-                                            </StackPanel>
-                                        </Flyout>
-                                    </DropDownButton.Flyout>
-                                </DropDownButton>
-                            </StackPanel>
-                        </StackPanel>
-                        <Rectangle Width="1" Fill="{ThemeResource ControlStrokeColorDefaultBrush}" Margin="0,2" />
-                        <StackPanel Spacing="5">
-                            <TextBlock x:Uid="SpeedGroupLabel" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <DropDownButton x:Name="EditSpeedButton" x:Uid="EditSpeedButton" MinWidth="72" Height="36" Padding="10,0">
-                                <TextBlock x:Name="EditSpeedText" Text="1×" />
-                                <DropDownButton.Flyout>
-                                    <MenuFlyout>
-                                        <ToggleMenuFlyoutItem Text="0.5×" Tag="0.5" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
-                                        <ToggleMenuFlyoutItem Text="0.75×" Tag="0.75" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
-                                        <ToggleMenuFlyoutItem Text="1×" Tag="1" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
-                                        <ToggleMenuFlyoutItem Text="1.25×" Tag="1.25" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
-                                        <ToggleMenuFlyoutItem Text="1.5×" Tag="1.5" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
-                                        <ToggleMenuFlyoutItem Text="2×" Tag="2" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
-                                        <ToggleMenuFlyoutItem Text="4×" Tag="4" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
-                                    </MenuFlyout>
-                                </DropDownButton.Flyout>
-                            </DropDownButton>
-                        </StackPanel>
-                        <TextBlock x:Name="HdrNoteText" x:Uid="HdrNoteText" Visibility="Collapsed" Foreground="{ThemeResource SystemFillColorCautionBrush}" VerticalAlignment="Bottom" Margin="0,0,0,8" TextWrapping="Wrap" MaxWidth="170" />
-                    </StackPanel>
-                </ScrollViewer>
-
-                <Border Grid.Row="2" Grid.Column="1" Padding="10,8" CornerRadius="8" Background="{ThemeResource LayerFillColorDefaultBrush}" VerticalAlignment="Top">
-                    <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="Auto,*" RowSpacing="6" ColumnSpacing="10">
-                        <TextBlock x:Uid="OutputNameLabel" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                            <TextBox x:Name="OutputNameBox" x:Uid="OutputNameBox" Height="32" />
-                            <ComboBox x:Name="OutputContainerComboBox" x:Uid="OutputContainerComboBox" Grid.Column="1" Width="88" Height="32" SelectedIndex="0">
-                                <ComboBoxItem Content="MP4" Tag="Mp4" />
-                                <ComboBoxItem Content="MKV" Tag="Mkv" />
-                                <ComboBoxItem Content="MOV" Tag="Mov" />
-                            </ComboBox>
+                <Border Grid.RowSpan="5" Background="{ThemeResource EditorSurface}"/>
+                <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto" Margin="16,12,16,0">
+                    <StackPanel x:Name="EditClock" Grid.ColumnSpan="1" HorizontalAlignment="Left" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+                        <Button x:Name="EditUndoButton" x:Uid="EditUndoButton" Style="{StaticResource EditIcon}" Click="EditUndoButton_Click" IsEnabled="False">
+                            <FontIcon Glyph="&#xE7A7;" FontSize="16"/>
+                        </Button>
+                        <Button x:Name="EditRedoButton" x:Uid="EditRedoButton" Style="{StaticResource EditIcon}" Click="EditRedoButton_Click" IsEnabled="False">
+                            <FontIcon Glyph="&#xE7A6;" FontSize="16"/>
+                        </Button>
+                        <Rectangle Style="{StaticResource EditDivider}"/>
+                        <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="9" VerticalAlignment="Center">
+                            <TextBlock x:Name="TrimPlayheadReadout" Text="0:00.00" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource PlayheadTimeBrush}" Typography.NumeralAlignment="Tabular"/>
+                            <TextBlock x:Name="ClockSeparator" Grid.Column="1" Text="/" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                            <TextBlock Grid.Column="2" x:Name="EditDurationText" VerticalAlignment="Center" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular"/>
                         </Grid>
-                        <TextBlock x:Uid="OutputFolderLabel" Grid.Row="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                            <Button x:Name="OutputFolderButton" x:Uid="OutputFolderButton" Width="32" Height="28" Padding="0" Click="OutputFolderButton_Click">
-                                <FontIcon Glyph="&#xE8B7;" FontSize="14" />
-                            </Button>
-                            <TextBlock x:Name="OutputFolderText" x:Uid="OutputFolderText" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                        <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <Grid x:Name="ApproximateCopyHost" x:Uid="ApproximateCopyHost" Background="Transparent" VerticalAlignment="Center">
-                                <CheckBox x:Name="ApproximateCopyCheckBox" x:Uid="ApproximateCopyCheckBox" MinWidth="0" IsEnabled="False" />
+                    </StackPanel>
+                    <StackPanel x:Name="EditTransportButtons" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" VerticalAlignment="Center">
+                        <Button x:Name="EditStartButton" x:Uid="EditStartButton" Style="{StaticResource EditIcon}" Click="EditStartButton_Click">
+                            <FontIcon Glyph="&#xE892;" FontSize="16"/>
+                        </Button>
+                        <Button x:Uid="PreviousFrameButton" Style="{StaticResource EditIcon}" Click="PreviousFrameButton_Click">
+                            <Path Data="M1,1 V15 M13,2 L6,8 L13,14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Button>
+                        <Button x:Name="EditPlayButton" x:Uid="EditPlayButton" Width="40" Height="40" CornerRadius="20" BorderThickness="0" Margin="4,0" Padding="0" Click="PlayButton_Click">
+                            <Grid Width="16" Height="16">
+                                <Path x:Name="EditPlayIcon" Data="M3,1 Q3,0 4,0.6 L15,7.2 Q16.2,8 15,8.8 L4,15.4 Q3,16 3,15 Z" Fill="{Binding Foreground, ElementName=EditPlayButton}"/>
+                                <Path x:Name="EditPauseIcon" Visibility="Collapsed" Data="M2,1 H6 V15 H2 Z M10,1 H14 V15 H10 Z" Fill="{Binding Foreground, ElementName=EditPlayButton}"/>
                             </Grid>
-                            <Button x:Name="ExportButton" x:Uid="ExportButton" Grid.Column="1" MinWidth="108" Height="34" Padding="14,0" Style="{StaticResource AccentButtonStyle}" Click="ExportButton_Click" IsEnabled="False" />
-                        </Grid>
-                        <Grid Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                            <StackPanel VerticalAlignment="Center" Spacing="2">
-                                <TextBlock x:Name="EditRangeText" x:Uid="EditRangeText" FontSize="11" Height="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <ProgressBar x:Name="ExportProgressBar" Height="4" Minimum="0" Maximum="1" Value="0" Visibility="Collapsed" />
+                        </Button>
+                        <Button x:Uid="NextFrameButton" Style="{StaticResource EditIcon}" Click="NextFrameButton_Click">
+                            <Path Data="M13,1 V15 M1,2 L8,8 L1,14" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Button>
+                        <ToggleButton x:Name="EditRepeatButton" x:Uid="EditRepeatButton" Click="EditRepeatButton_Click" Width="36" Height="36" CornerRadius="5" Padding="0" BorderThickness="0" Background="Transparent">
+                            <FontIcon Glyph="&#xE8EE;" FontSize="16"/>
+                        </ToggleButton>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4" VerticalAlignment="Center">
+                        <Button x:Name="EditSaveFrameButton" x:Uid="EditSaveFrameButton" Style="{StaticResource EditIcon}" Click="SaveFrameButton_Click">
+                            <FontIcon Glyph="&#xE722;" FontSize="17"/>
+                        </Button>
+                        <Rectangle Style="{StaticResource EditDivider}"/>
+                        <Button x:Name="CancelEditButton" x:Uid="CancelEditButton" Style="{StaticResource EditTool}" Click="ResetEditButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE777;" FontSize="14"/>
+                                <TextBlock x:Name="CancelEditText" x:Uid="CancelEditLabel" FontSize="13"/>
                             </StackPanel>
-                            <TextBlock x:Name="CropInfoText" x:Uid="CropInfoText" Grid.Column="1" Text="" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                            <Button x:Name="CancelExportButton" x:Uid="CancelExportButton" Grid.Column="2" Width="28" Height="24" Padding="0" Click="CancelExportButton_Click" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed">
-                                <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        </Button>
+                        <Button x:Name="CloseEditButton" x:Uid="CloseEditButton" Style="{StaticResource EditIcon}" Click="EditButton_Click">
+                            <FontIcon Glyph="&#xE711;" FontSize="14"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <Canvas x:Name="TrimTimelineCanvas" x:Uid="TrimTimelineCanvas" Grid.Row="1" Height="88" Margin="8,5,8,0" Background="Transparent"
+                        SizeChanged="TrimTimelineCanvas_SizeChanged"
+                        PointerPressed="TrimTimelineCanvas_PointerPressed"
+                        PointerMoved="TrimTimelineCanvas_PointerMoved"
+                        PointerExited="TrimTimelineCanvas_PointerExited"
+                        PointerReleased="TrimTimelineCanvas_PointerReleased"
+                        PointerCanceled="TrimTimelineCanvas_PointerCanceled"
+                        PointerCaptureLost="TrimTimelineCanvas_PointerCaptureLost">
+                    <Border x:Name="TrimTimelineBase" Height="52" CornerRadius="5" Background="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Canvas x:Name="TrimThumbnailStrip" IsHitTestVisible="False" />
+                    </Border>
+                    <Border x:Name="TrimTimelineBefore" Height="52" CornerRadius="5,0,0,5" Background="#AA000000" IsHitTestVisible="False" />
+                    <Border x:Name="TrimTimelineSelection" Height="52" Background="Transparent" BorderBrush="#D8E7E8EA" BorderThickness="0,2" IsHitTestVisible="False" />
+                    <Border x:Name="TrimTimelineAfter" Height="52" CornerRadius="0,5,5,0" Background="#AA000000" IsHitTestVisible="False" />
+                    <Border x:Name="TrimStartHandle" x:Uid="TrimStartHandle" Canvas.ZIndex="10" Width="16" Height="52" CornerRadius="4" Background="#F5F5F6" BorderBrush="#55141618" BorderThickness="1" IsHitTestVisible="False">
+                        <Border x:Name="TrimStartGrip" Width="2" Height="18" CornerRadius="1" Background="#323437" />
+                    </Border>
+                    <Border x:Name="TrimEndHandle" x:Uid="TrimEndHandle" Canvas.ZIndex="10" Width="16" Height="52" CornerRadius="4" Background="#F5F5F6" BorderBrush="#55141618" BorderThickness="1" IsHitTestVisible="False">
+                        <Border x:Name="TrimEndGrip" Width="2" Height="18" CornerRadius="1" Background="#323437" />
+                    </Border>
+                    <Grid x:Name="TrimPlayhead" Canvas.ZIndex="11" Width="22" Height="88" IsHitTestVisible="False">
+                        <Grid.RenderTransform>
+                            <TranslateTransform x:Name="TrimPlayheadOffset" />
+                        </Grid.RenderTransform>
+                        <Border x:Name="TrimPlayheadLine" x:Uid="TrimPlayheadLine" Width="6" Height="84" CornerRadius="3" Background="#FFFFC000" BorderBrush="#FF141414" BorderThickness="1" />
+                        <Grid VerticalAlignment="Top" Height="20">
+                            <Border x:Name="TrimPlayheadKnob" x:Uid="TrimPlayheadKnob" Width="16" Height="16" CornerRadius="10" Background="#FFFFC000" BorderBrush="#FF141414" BorderThickness="2" />
+                        </Grid>
+                    </Grid>
+                </Canvas>
+
+                <Grid Grid.Row="2" Margin="16,4,16,14" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,Auto,*,Auto">
+                    <StackPanel x:Name="EditTimes" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
+                        <Button x:Name="MarkTrimStartButton" x:Uid="MarkTrimStartButton" Style="{StaticResource EditTool}" MinWidth="36" Padding="6,0" Click="MarkTrimStartButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Path Data="M7,1 H1 V15 H7" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="StartLabel" x:Uid="TrimStartLabel" FontSize="13"/>
+                            </StackPanel>
+                        </Button>
+                        <NumberBox x:Name="TrimStartBox" x:Uid="TrimStartBox" Width="116" Minimum="0" Value="0" SmallChange="0.1" LargeChange="1" SpinButtonPlacementMode="Compact"/>
+                        <Button x:Name="MarkTrimEndButton" x:Uid="MarkTrimEndButton" Style="{StaticResource EditTool}" MinWidth="36" Padding="6,0" Margin="8,0,0,0" Click="MarkTrimEndButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Path Data="M1,1 H7 V15 H1" Stroke="{ThemeResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="EndLabel" x:Uid="TrimEndLabel" FontSize="13"/>
+                            </StackPanel>
+                        </Button>
+                        <NumberBox x:Name="TrimEndBox" x:Uid="TrimEndBox" Width="116" Minimum="0" Value="0" SmallChange="0.1" LargeChange="1" SpinButtonPlacementMode="Compact"/>
+                    </StackPanel>
+                    <StackPanel x:Name="EditCuts" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="3">
+                        <Rectangle x:Name="EditCutDivider" Style="{StaticResource EditDivider}" Margin="16,0,10,0"/>
+                        <Button x:Name="SplitButton" x:Uid="SplitButton" Style="{StaticResource EditTool}" Click="SplitButton_Click" IsEnabled="False">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE8C6;" FontSize="16"/>
+                                <TextBlock x:Name="SplitText" x:Uid="SplitLabel" FontSize="13"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="MergeSegmentButton" x:Uid="MergeSegmentButton" Style="{StaticResource EditIcon}" Click="MergeSegmentButton_Click" IsEnabled="False">
+                            <Grid Width="18" Height="16">
+                                <Path Data="M1,8 H6 M3,5 L6,8 L3,11 M17,8 H12 M15,5 L12,8 L15,11 M9,1 V15" Stroke="{Binding Foreground, ElementName=MergeSegmentButton}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="DeleteSegmentButton" x:Uid="DeleteSegmentButton" Style="{StaticResource EditIcon}" Click="DeleteSegmentButton_Click" IsEnabled="False">
+                            <FontIcon x:Name="DeleteSegmentIcon" Glyph="&#xE74D;" FontSize="15"/>
+                        </Button>
+                    </StackPanel>
+                    <Grid x:Name="SegmentGroup" Grid.Column="2" ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center" HorizontalAlignment="Left" ColumnSpacing="6" Visibility="Collapsed">
+                        <Rectangle x:Name="SegmentSeparator" Style="{StaticResource EditDivider}"/>
+                        <TextBlock x:Name="SegmentLabel" Grid.Column="1" x:Uid="SegmentGroupLabel" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="SegmentReadoutText" Grid.Column="2" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                    <StackPanel x:Name="EditTransforms" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="6">
+                        <Button x:Name="CropModeButton" x:Uid="CropModeButton" Style="{StaticResource EditTool}" MinWidth="96" Click="CropModeButton_Click" IsEnabled="False">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon x:Name="CropModeIcon" Glyph="&#xE7A8;" FontSize="16"/>
+                                <TextBlock x:Name="CropModeButtonText" x:Uid="CropModeButtonText" FontSize="13"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CropResetButton" x:Uid="CropResetButton" Style="{StaticResource EditIcon}" Visibility="Collapsed" Click="CropResetButton_Click" IsEnabled="False">
+                            <FontIcon Glyph="&#xE777;" FontSize="15"/>
+                        </Button>
+                        <Button x:Name="RotateButton" x:Uid="RotateButton" Style="{StaticResource EditTool}" Click="RotateButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE7AD;" FontSize="16"/>
+                                <TextBlock x:Name="RotateButtonText" FontSize="13" Text="0°"/>
+                            </StackPanel>
+                        </Button>
+                        <DropDownButton x:Name="ZoomButton" x:Uid="ZoomButton" Width="132" Height="36" Padding="10,0">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE71E;" FontSize="15"/>
+                                <TextBlock x:Name="ZoomFactorText" Text="1×" FontSize="13"/>
+                            </StackPanel>
+                            <DropDownButton.Flyout>
+                                <Flyout>
+                                    <StackPanel Width="248" Spacing="8">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock x:Uid="ZoomFlyoutTitle" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="ZoomFlyoutReadout" Grid.Column="1" Text="1×" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                        </Grid>
+                                        <Slider x:Name="ZoomSlider" x:Uid="ZoomSlider" Minimum="1" Maximum="4" Value="1" StepFrequency="0.1" SmallChange="0.1" LargeChange="0.5" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock x:Uid="ZoomFlyoutHint" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                            <Button x:Name="ZoomResetButton" x:Uid="ZoomResetButton" Grid.Column="1" Height="32" Padding="10,0" Click="ZoomResetButton_Click" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Flyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <DropDownButton x:Name="EditSpeedButton" x:Uid="EditSpeedButton" Width="132" Height="36" Padding="10,0">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <TextBlock x:Name="SpeedLabel" x:Uid="SpeedGroupLabel" FontSize="13"/>
+                                <FontIcon x:Name="SpeedIcon" Glyph="&#xE916;" FontSize="15" Visibility="Collapsed"/>
+                                <TextBlock x:Name="EditSpeedText" Text="1×" FontSize="13"/>
+                            </StackPanel>
+                            <DropDownButton.Flyout>
+                                <MenuFlyout>
+                                    <ToggleMenuFlyoutItem Text="0.5×" Tag="0.5" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
+                                    <ToggleMenuFlyoutItem Text="0.75×" Tag="0.75" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
+                                    <ToggleMenuFlyoutItem Text="1×" Tag="1" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
+                                    <ToggleMenuFlyoutItem Text="1.25×" Tag="1.25" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
+                                    <ToggleMenuFlyoutItem Text="1.5×" Tag="1.5" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
+                                    <ToggleMenuFlyoutItem Text="2×" Tag="2" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
+                                    <ToggleMenuFlyoutItem Text="4×" Tag="4" Click="EditSpeedMenuItem_Click" Style="{StaticResource ToggleMenuFlyoutItemStyle}" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock x:Name="HdrNoteText" x:Uid="HdrNoteText" Grid.Row="3" Margin="20,0,20,10" FontSize="13" Visibility="Collapsed" Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap"/>
+                <Border Grid.Row="4" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="20,12">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                        <Grid x:Name="EditDestination" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                            <TextBlock x:Name="EditNameLabel" x:Uid="OutputNameLabel" FontSize="13" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <TextBox x:Name="OutputNameBox" x:Uid="OutputNameBox" Grid.Column="1" Height="36"/>
+                            <ComboBox x:Name="OutputContainerComboBox" x:Uid="OutputContainerComboBox" Grid.Column="2" Width="88" Height="36" SelectedIndex="0">
+                                <ComboBoxItem Content="MP4" Tag="Mp4"/>
+                                <ComboBoxItem Content="MKV" Tag="Mkv"/>
+                                <ComboBoxItem Content="MOV" Tag="Mov"/>
+                            </ComboBox>
+                            <Button x:Name="OutputFolderButton" x:Uid="OutputFolderButton" Grid.Column="3" Style="{StaticResource EditTool}" MaxWidth="248" Click="OutputFolderButton_Click">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
+                                    <TextBlock x:Name="OutputFolderText" x:Uid="OutputFolderText" Grid.Column="1" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </Button>
+                        </Grid>
+                        <Grid x:Name="ExportActions" Grid.Column="1" ColumnDefinitions="Auto,*,Auto,Auto" VerticalAlignment="Center" ColumnSpacing="12">
+                            <Grid x:Name="ApproximateCopyHost" x:Uid="ApproximateCopyHost" Background="Transparent" VerticalAlignment="Center" Margin="14,0,16,0">
+                                <CheckBox x:Name="ApproximateCopyCheckBox" x:Uid="ApproximateCopyCheckBox" FontSize="13" MinWidth="0" IsEnabled="False"/>
+                            </Grid>
+                            <StackPanel x:Name="EditSummary" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="1" MinWidth="120" MaxWidth="190">
+                                <TextBlock x:Name="EditRangeText" x:Uid="EditRangeText" FontSize="13" FontWeight="SemiBold" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="CropInfoText" x:Uid="CropInfoText" FontSize="12" TextAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <ProgressBar x:Name="ExportProgressBar" Foreground="#FFAB43" Height="4" Margin="0,3,0,0" Minimum="0" Maximum="1" Value="0" Visibility="Collapsed"/>
+                            </StackPanel>
+                            <Button x:Name="CancelExportButton" x:Uid="CancelExportButton" Grid.Column="2" Style="{StaticResource EditIcon}" Click="CancelExportButton_Click" Visibility="Collapsed">
+                                <FontIcon Glyph="&#xE711;" FontSize="14"/>
+                            </Button>
+                            <Button x:Name="ExportButton" x:Uid="ExportButton" Grid.Column="3" Width="126" Height="36" FontWeight="SemiBold" Padding="10,0" BorderThickness="0" Style="{StaticResource AccentButtonStyle}" Click="ExportButton_Click" IsEnabled="False">
+                                <Button.Resources>
+                                    <SolidColorBrush x:Key="AccentButtonBackground" Color="#FFAB43"/>
+                                    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#FFBC69"/>
+                                    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#EA9329"/>
+                                    <SolidColorBrush x:Key="AccentButtonForeground" Color="#211606"/>
+                                    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#211606"/>
+                                    <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#211606"/>
+                                </Button.Resources>
                             </Button>
                         </Grid>
                     </Grid>
                 </Border>
             </Grid>
-        </Border>
+        </ScrollViewer>
 
         <Border x:Name="ControlsBorder" Grid.Row="0" VerticalAlignment="Bottom" Padding="12,7" Background="#E61F1F1F" Visibility="Collapsed" PointerEntered="ControlsBorder_PointerEntered" PointerExited="ControlsBorder_PointerExited" GotFocus="ControlsBorder_GotFocus" LostFocus="ControlsBorder_LostFocus">
             <Grid RowDefinitions="40,Auto,Auto" RowSpacing="2">

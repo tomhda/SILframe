@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using SILframe.Player;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -19,7 +20,6 @@ public sealed partial class MainWindow
 
     private CancellationTokenSource? _seekPreviewCancellation;
     private double[] _seekPreviewTimes = Array.Empty<double>();
-    private string?[] _seekPreviewPaths = Array.Empty<string?>();
     private BitmapImage?[] _seekPreviewBitmaps = Array.Empty<BitmapImage?>();
     private int _seekPreviewShownIndex = -1;
 
@@ -61,27 +61,22 @@ public sealed partial class MainWindow
         }
     }
 
-    private void StopSeekPreview()
+    private void PauseSeekPreview()
     {
-        var cancellation = _seekPreviewCancellation;
+        _seekPreviewCancellation?.Cancel();
         _seekPreviewCancellation = null;
-        if (cancellation is not null)
-        {
-            cancellation.Cancel();
-            cancellation.Dispose();
-        }
-
-        var paths = _seekPreviewPaths;
-        _seekPreviewTimes = Array.Empty<double>();
-        _seekPreviewPaths = Array.Empty<string?>();
-        _seekPreviewBitmaps = Array.Empty<BitmapImage?>();
-        _seekPreviewShownIndex = -1;
-        SeekPreviewImage.Source = null;
-        SeekPreviewImage.Visibility = Visibility.Collapsed;
-        DeleteThumbnailFiles(paths.OfType<string>());
+        HideSeekPreview();
     }
 
-    private async void StartSeekPreview(string sourcePath, double durationSeconds)
+    private void StopSeekPreview()
+    {
+        PauseSeekPreview();
+        _seekPreviewTimes = Array.Empty<double>();
+        _seekPreviewBitmaps = Array.Empty<BitmapImage?>();
+        HideSeekPreviewImage();
+    }
+
+    private void StartSeekPreview(string sourcePath, double durationSeconds)
     {
         StopSeekPreview();
         if (!_settings.ShowSeekPreview || !double.IsFinite(durationSeconds) || durationSeconds < 2)
@@ -90,108 +85,114 @@ public sealed partial class MainWindow
         }
 
         _ = Task.Run(DeleteStaleSeekPreviewFiles);
-        // About one thumbnail every five seconds, within sensible bounds.
-        var count = (int)Math.Clamp(Math.Ceiling(durationSeconds / 5), 10, 160);
-        var times = new double[count];
-        for (var i = 0; i < count; i++)
+        _seekPreviewTimes = ThumbnailSamples.PreviewTimes(durationSeconds);
+        _seekPreviewBitmaps = new BitmapImage?[_seekPreviewTimes.Length];
+        _ = FillSeekPreviewsAsync(sourcePath, delay: true);
+    }
+
+    private void ResumeSeekPreview()
+    {
+        if (_loadedPath is { } path && _seekPreviewBitmaps.Any(bitmap => bitmap is null))
         {
-            times[i] = durationSeconds * (i + 0.5) / count;
+            _ = FillSeekPreviewsAsync(path, delay: false);
+        }
+    }
+
+    private async Task FillSeekPreviewsAsync(string sourcePath, bool delay)
+    {
+        if (_seekPreviewCancellation is not null || EditorPanel.Visibility == Visibility.Visible)
+        {
+            return;
         }
 
-        var paths = new string?[count];
-        _seekPreviewTimes = times;
-        _seekPreviewPaths = paths;
-        _seekPreviewBitmaps = new BitmapImage?[count];
-        var cancellation = new CancellationTokenSource();
+        using var cancellation = new CancellationTokenSource();
         _seekPreviewCancellation = cancellation;
         var token = cancellation.Token;
+        var times = _seekPreviewTimes;
+        var bitmaps = _seekPreviewBitmaps;
         try
         {
-            // Let playback start first.
-            await Task.Delay(1500, token);
-            foreach (var batch in OrderCoarseToFine(count).Chunk(SeekPreviewBatchSize))
+            if (delay)
             {
-                var batchPaths = await GenerateSeekPreviewBatchAsync(sourcePath, batch.Select(i => times[i]).ToArray(), token);
-                if (token.IsCancellationRequested || !ReferenceEquals(_seekPreviewPaths, paths))
+                await Task.Delay(1500, token);
+            }
+
+            var missing = ThumbnailSamples.PreviewOrder(times.Length).Where(i => bitmaps[i] is null);
+            foreach (var batch in missing.Chunk(SeekPreviewBatchSize))
+            {
+                var paths = await GenerateSeekPreviewBatchAsync(sourcePath, batch.Select(i => times[i]).ToArray(), token);
+                if (paths is null)
                 {
-                    DeleteThumbnailFiles(batchPaths ?? Array.Empty<string>());
                     return;
                 }
 
-                if (batchPaths is null)
+                try
                 {
-                    // This video cannot be decoded here; stop instead of retrying every batch.
-                    return;
-                }
-
-                // Decode each image now. Handing the Image control a picture that
-                // still has to load leaves it blank for a moment, which showed as
-                // a black flicker while moving along the seek bar.
-                var bitmaps = _seekPreviewBitmaps;
-                for (var i = 0; i < batch.Length; i++)
-                {
-                    try
+                    for (var i = 0; i < batch.Length; i++)
                     {
-                        using var file = File.OpenRead(batchPaths[i]);
-                        using var stream = file.AsRandomAccessStream();
-                        var bitmap = new BitmapImage();
-                        await bitmap.SetSourceAsync(stream);
-                        if (!ReferenceEquals(_seekPreviewPaths, paths))
-                        {
-                            DeleteThumbnailFiles(batchPaths.Skip(i));
-                            return;
-                        }
-
+                        token.ThrowIfCancellationRequested();
+                        var bitmap = await ReadThumbnailAsync(paths[i]);
+                        token.ThrowIfCancellationRequested();
                         bitmaps[batch[i]] = bitmap;
-                        paths[batch[i]] = batchPaths[i];
                     }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        DeleteThumbnailFiles(new[] { batchPaths[i] });
-                    }
+                }
+                finally
+                {
+                    DeleteThumbnailFiles(paths);
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
         catch (Exception ex)
         {
             App.WriteErrorLog(ex);
         }
+        finally
+        {
+            if (ReferenceEquals(_seekPreviewCancellation, cancellation))
+            {
+                _seekPreviewCancellation = null;
+            }
+        }
     }
 
-    // Spreads the first thumbnails over the whole video, then fills the gaps,
-    // so that hovering anywhere soon shows something close.
-    private static int[] OrderCoarseToFine(int count)
+    // Decode before assigning the source to avoid a black flash on hover.
+    private static async Task<BitmapImage?> ReadThumbnailAsync(string path)
     {
-        var order = new List<int>(count);
-        var seen = new bool[count];
-        for (var step = 16; step >= 1; step /= 2)
+        try
         {
-            for (var i = step / 2; i < count; i += step)
+            using var file = File.OpenRead(path);
+            using var stream = file.AsRandomAccessStream();
+            var bitmap = new BitmapImage();
+            await bitmap.SetSourceAsync(stream);
+            return bitmap;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private static void DeleteThumbnailFiles(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            try
             {
-                if (!seen[i])
-                {
-                    seen[i] = true;
-                    order.Add(i);
-                }
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Stale files are cleaned up on a later run.
             }
         }
-
-        for (var i = 0; i < count; i++)
-        {
-            if (!seen[i])
-            {
-                order.Add(i);
-            }
-        }
-
-        return order.ToArray();
     }
 
     private static async Task<string[]?> GenerateSeekPreviewBatchAsync(string sourcePath, double[] timestamps, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var ffmpegPath = Path.Combine(AppContext.BaseDirectory, "Media", "ffmpeg.exe");
         if (!File.Exists(ffmpegPath))
         {
@@ -219,7 +220,7 @@ public sealed partial class MainWindow
         Add("-hide_banner", "-loglevel", "error", "-nostdin", "-nostats");
         foreach (var timestamp in timestamps)
         {
-            Add("-ss", timestamp.ToString("0.###", CultureInfo.InvariantCulture), "-threads", "1", "-i", sourcePath);
+            Add("-ss", timestamp.ToString("0.###", CultureInfo.InvariantCulture), "-threads", timestamps.Length == 1 ? "2" : "1", "-i", sourcePath);
         }
 
         var scale = $"scale={SeekPreviewWidth}:{SeekPreviewHeight}:force_original_aspect_ratio=decrease,pad={SeekPreviewWidth}:{SeekPreviewHeight}:(ow-iw)/2:(oh-ih)/2,setsar=1";
@@ -349,24 +350,22 @@ public sealed partial class MainWindow
             return -1;
         }
 
-        var spacing = times.Length > 1 ? times[1] - times[0] : double.MaxValue;
-        var center = Math.Clamp((int)(seconds / (spacing * times.Length) * times.Length), 0, times.Length - 1);
-        for (var offset = 0; offset < times.Length; offset++)
+        var spacing = (_mediaInfo?.DurationSeconds ?? 0) / times.Length;
+        var nearest = -1;
+        var distance = Math.Max(spacing * 4, 20);
+        for (var i = 0; i < times.Length; i++)
         {
-            foreach (var candidate in new[] { center - offset, center + offset })
+            var delta = Math.Abs(times[i] - seconds);
+            if (delta <= distance && _seekPreviewBitmaps[i] is not null)
             {
-                if (candidate >= 0 && candidate < times.Length && _seekPreviewPaths[candidate] is not null)
-                {
-                    return Math.Abs(times[candidate] - seconds) <= Math.Max(spacing * 4, 20) ? candidate : -1;
-                }
+                nearest = i;
+                distance = delta;
             }
         }
-
-        return -1;
+        return nearest;
     }
 
-    // Thumbnails are deleted when the video changes or the window closes. If
-    // the process was ended abruptly they stay behind, so old ones are removed.
+    // A process that was interrupted during generation may have left files behind.
     private static void DeleteStaleSeekPreviewFiles()
     {
         try

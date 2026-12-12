@@ -22,7 +22,7 @@
     <value>Always show controls (below the video)</value>
   </data>
   <data name="ApproximateCopyCheckBox.Content" xml:space="preserve">
-    <value>Fast cut (original quality)</value>
+    <value>Fast cut</value>
   </data>
   <data name="ApproximateCopyCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Fast cut (original quality). Cut points may shift, and it can't be combined with crop, rotation, zoom, or speed changes</value>
@@ -99,9 +99,6 @@
   <data name="CropMode_TooltipInactive" xml:space="preserve">
     <value>Adjust the area with the 8 handles on the corners and edges</value>
   </data>
-  <data name="CropResetButton.Content" xml:space="preserve">
-    <value>Clear</value>
-  </data>
   <data name="CropResetButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Clear crop</value>
   </data>
@@ -109,7 +106,7 @@
     <value>Clear the crop and show the full picture</value>
   </data>
   <data name="Crop_OutputSize" xml:space="preserve">
-    <value>Output {0} × {1} px</value>
+    <value>{0} × {1} px</value>
   </data>
   <data name="DeleteSegmentButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Delete this segment</value>
@@ -177,17 +174,8 @@
   <data name="EditRangeText.Text" xml:space="preserve">
     <value>Set the start and end</value>
   </data>
-  <data name="EditRange_Confirm" xml:space="preserve">
-    <value>Set the start and end</value>
-  </data>
   <data name="EditRange_Invalid" xml:space="preserve">
-    <value>Start must be 0 or later, and end must be after start</value>
-  </data>
-  <data name="EditRange_Multi" xml:space="preserve">
-    <value>{0} segments, {1} total</value>
-  </data>
-  <data name="EditRange_Single" xml:space="preserve">
-    <value>{0} – {1} (length {2})</value>
+    <value>Check in and out points</value>
   </data>
   <data name="EditorTitle.Text" xml:space="preserve">
     <value>Edit</value>
@@ -438,17 +426,11 @@
   <data name="OutputFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Choose destination folder</value>
   </data>
-  <data name="OutputFolderLabel.Text" xml:space="preserve">
-    <value>Save to</value>
-  </data>
   <data name="OutputFolderText.Text" xml:space="preserve">
-    <value>Same folder as the source video</value>
-  </data>
-  <data name="OutputFolderText.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Same folder as the source video</value>
+    <value>Source folder</value>
   </data>
   <data name="OutputFolder_Default" xml:space="preserve">
-    <value>Same folder as the source video</value>
+    <value>Source folder</value>
   </data>
   <data name="OutputNameBox.PlaceholderText" xml:space="preserve">
     <value>File name</value>
@@ -579,26 +561,11 @@
   <data name="TrimEndLabel.Text" xml:space="preserve">
     <value>End</value>
   </data>
-  <data name="TrimEndReadout.Text" xml:space="preserve">
-    <value>End 00:00</value>
-  </data>
   <data name="TrimPlayheadKnob.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Drag the playhead</value>
   </data>
   <data name="TrimPlayheadLine.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Playhead</value>
-  </data>
-  <data name="TrimPlayheadReadout.Text" xml:space="preserve">
-    <value>Playhead 00:00</value>
-  </data>
-  <data name="TrimReadout_End" xml:space="preserve">
-    <value>End {0}</value>
-  </data>
-  <data name="TrimReadout_Position" xml:space="preserve">
-    <value>Playhead {0}</value>
-  </data>
-  <data name="TrimReadout_Start" xml:space="preserve">
-    <value>Start {0}</value>
   </data>
   <data name="TrimStartBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Start time</value>
@@ -611,9 +578,6 @@
   </data>
   <data name="TrimStartLabel.Text" xml:space="preserve">
     <value>Start</value>
-  </data>
-  <data name="TrimStartReadout.Text" xml:space="preserve">
-    <value>Start 00:00</value>
   </data>
   <data name="TrimTimelineCanvas.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Clip range and playhead</value>
@@ -710,5 +674,38 @@
   </data>
   <data name="Settings_BarSeekPreview" xml:space="preserve">
     <value>Seek bar thumbnails</value>
+  </data>
+  <data name="EditUndoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="EditUndoButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Undo (Ctrl+Z)</value>
+  </data>
+  <data name="EditRedoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Redo</value>
+  </data>
+  <data name="EditRedoButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Redo (Ctrl+Y)</value>
+  </data>
+  <data name="EditStartButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Go to start of selection</value>
+  </data>
+  <data name="EditStartButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Go to start of selection</value>
+  </data>
+  <data name="EditRepeatButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loop selection</value>
+  </data>
+  <data name="EditRepeatButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Loop selection</value>
+  </data>
+  <data name="SplitLabel.Text" xml:space="preserve">
+    <value>Split</value>
+  </data>
+  <data name="EditRange_Duration" xml:space="preserve">
+    <value>Duration  {0}</value>
+  </data>
+  <data name="EditRange_Empty" xml:space="preserve">
+    <value>No clips in selection</value>
   </data>
 </root>

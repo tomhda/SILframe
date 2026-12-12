@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md) [![agent-friendly](docs/images/agent-friendly.svg)](AGENTS.md)
 
-**[⬇ Download SILframe 1.1.0](https://github.com/tomhda/SILframe/releases/download/v1.1.0/SILframe-Setup-1.1.0-win-x64.exe)** (installer for Windows x64, 147 MB). See [Install](#install) for the steps.
+**[⬇ Download SILframe 1.2.0](https://github.com/tomhda/SILframe/releases/download/v1.2.0/SILframe-Setup-1.2.0-win-x64.exe)** (installer for Windows x64, about 148 MB). See [Install](#install) for the steps.
 
 SILframe is a video player for Windows, made to add what the built-in Media Player app lacks.
 
@@ -53,9 +53,9 @@ In the maximized window mode and in full screen the control bar is hidden, and i
 
 ![Seek bar thumbnail](docs/images/seek-preview.jpg)
 
-▼ The editor opens below the video. This screenshot shows a video split into three segments, with the last one deleted.
+▼ The editor opens below the video. The yellow line marks the playhead. The white handles set the range. Here the middle segment is deleted and shown with diagonal stripes.
 
-![The editor](docs/images/editor-en.jpg)
+![The editor](docs/images/editor-panel-en.png)
 
 The screenshots show [*Tears of Steel*](https://mango.blender.org/), (CC) Blender Foundation, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
@@ -63,7 +63,7 @@ The screenshots show [*Tears of Steel*](https://mango.blender.org/), (CC) Blende
 
 SILframe runs on Windows 10 version 2004 (build 19041) or later and Windows 11, x64.
 
-1. Download [`SILframe-Setup-1.1.0-win-x64.exe`](https://github.com/tomhda/SILframe/releases/download/v1.1.0/SILframe-Setup-1.1.0-win-x64.exe). Earlier versions and the source of the bundled binaries are on the [Releases](../../releases) page.
+1. Download [`SILframe-Setup-1.2.0-win-x64.exe`](https://github.com/tomhda/SILframe/releases/download/v1.2.0/SILframe-Setup-1.2.0-win-x64.exe). Earlier versions and the source of the bundled binaries are on the [Releases](../../releases) page.
 2. Run it. The setup is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Select **More info**, then **Run anyway**.
 3. Follow the setup. It installs for the current user into `%LOCALAPPDATA%\Programs\SILframe` and needs no administrator rights.
 
@@ -98,16 +98,17 @@ The setup contains everything SILframe needs and downloads nothing. A desktop ic
 Open the editor with "Edit and more" → **Edit…**.
 
 1. **Range.** Move the playhead and set the start with the `[` button (I) and the end with the `]` button (O). You can also drag the range on the timeline, or type times as `0:12.5` or in seconds.
-2. **Picture.** **Crop** shows eight handles; adjust the area and select **Done**. **Clear** removes the crop. The rotate button turns the picture 90° clockwise each time. **Zoom** magnifies up to 4×, and while zoomed in you can drag the video to reposition it.
+2. **Picture.** Select **Crop**, adjust the area with the eight handles and select **Done**. The reset arrow beside Crop clears the crop. The rotate button turns the picture 90° clockwise each time. **Zoom** magnifies up to 4×, and while zoomed in you can drag the video to reposition it.
 3. **Speed.** Sets the speed of the preview and the export, separately from the viewing speed.
-4. **Split.** The scissors button (S) splits at the playhead. Crop, rotation, zoom, and speed apply only to the segment under the playhead. The trash button (Delete) deletes that segment, and pressing it again restores it. The button to its right merges the segment with the previous one.
-5. **Export.** Set the file name, the format, and the destination folder, then select **Export**. The output size is shown under the button. When the export finishes, a notification offers **Open folder**.
+4. **Split.** The scissors button (S) splits at the playhead. Crop, rotation, zoom, and speed apply only to the segment under the playhead. The trash button (Delete) deletes that segment, and pressing it again restores it. The button between the scissors and the trash merges the current segment with the previous one. Moving the range handles preserves all splits and segment settings.
+5. **Preview.** Play skips deleted segments and stops at the end of the selection. Select **Loop selection** to repeat the kept footage. You can still drag the yellow playhead outside the range.
+6. **Export.** Set the file name, the format, and the destination folder, then select **Export**. The duration and dimensions beside the button reflect the selected edits. When the export finishes, a notification offers **Open folder**.
 
 Kept segments are joined in order into one file. If segments differ in size, the first kept segment sets the output size and the others are fitted inside it with black bars.
 
-**Fast cut (original quality)** copies the video and audio without re-encoding. The cut points move to the nearest keyframes, so they can differ from the times you set. It can't be combined with crop, rotation, zoom, speed changes, or more than one segment.
+**Fast cut** copies the video and audio without re-encoding. The cut points move to the nearest keyframes, so they can differ from the times you set. It can't be combined with crop, rotation, zoom, speed changes, or more than one segment.
 
-**Reset** returns every edit to its initial state. **×** closes the editor and keeps your edits. Opening another video clears them.
+**Reset** clears the edits and export settings. You can undo it. **×** closes the editor and keeps your edits and undo history until you open another video or close the app.
 
 ### Keyboard
 
@@ -123,6 +124,8 @@ Kept segments are joined in order into one file. If segments differ in size, the
 | I, O | In the editor: set the start or end to the playhead |
 | S | In the editor: split at the playhead |
 | Delete | In the editor: delete or restore the segment |
+| Ctrl+Z | Undo the last edit |
+| Ctrl+Y, Ctrl+Shift+Z | Redo an edit |
 
 When the seek bar or the volume slider has focus, the arrow keys move that slider.
 

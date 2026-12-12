@@ -9,5 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\SILframe.Core\SILframe.Core.csproj" />
+    <Compile Include="..\SILframe\Player\TrimTimeline.cs" Link="TrimTimeline.cs" />
+    <Compile Include="..\SILframe\Player\ThumbnailSamples.cs" Link="ThumbnailSamples.cs" />
+    <Compile Include="..\SILframe\Player\EditorTimeline.cs" Link="EditorTimeline.cs" />
   </ItemGroup>
 </Project>

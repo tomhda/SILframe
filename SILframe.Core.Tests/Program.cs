@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using SILframe.Core;
+using SILframe.Player;
 
 namespace SILframe.Core.Tests;
 
@@ -22,6 +23,12 @@ internal static class Program
         Run("zoom sample rectangles and display-to-coded mapping honor focus, SAR, and rotation", TestZoomGeometry);
         Run("rotation accepts only right angles", TestRotationValidation);
         Run("localized messages follow CurrentUICulture and resx keys match", TestLocalization);
+        Run("trim grips and the exposed playhead stay distinct at both edges", TestTrimHitTargets);
+        Run("scrubbing ignores stale playback times until the final seek settles", TestTrimSeek);
+        Run("trim bounds clip the export without mutating split edits", TestEditorTimeline);
+        Run("preview joins adjacent edits and skips deleted time", TestPreviewRuns);
+        Run("editor undo and redo isolate snapshots and reset fields", TestEditHistory);
+        Run("thumbnail positions are ordered, shared and cover the whole clip", TestThumbnailSamples);
 
         var ffmpegPath = Environment.GetEnvironmentVariable("SILFRAME_TEST_FFMPEG");
         var ffprobePath = Environment.GetEnvironmentVariable("SILFRAME_TEST_FFPROBE");
@@ -514,6 +521,145 @@ internal static class Program
         }
 
         return count;
+    }
+
+    private static void TestTrimHitTargets()
+    {
+        var track = new TrimTimeline(1024, 60);
+        foreach (var (start, end) in new[] { (0d, 60d), (10d, 45d), (12d, 12.3d) })
+        {
+            foreach (var (edge, handle) in new[] { (start, TrimDragTarget.Start), (end, TrimDragTarget.End) })
+            {
+                var x = track.XAt(edge);
+                Assert(track.HitTest(x, 44, start, end, edge).Target == handle, "inside the strip the handle wins");
+                foreach (var y in new[] { 0, 10, 17, 70, 82, 87 })
+                {
+                    var hit = track.HitTest(x + 4, y, start, end, edge);
+                    Assert(hit.Target == TrimDragTarget.Playhead, "outside the strip the playhead wins");
+                    Assert(Math.Abs(track.TimeAt(x + 4 - hit.Offset) - edge) < 1e-8, "grabbing off center must not move the head");
+                }
+            }
+        }
+        Assert(track.HitTest(21, 44, 0, 60, 0.54).Target == TrimDragTarget.Playhead, "visible line beside a 16 pixel handle");
+        Assert(track.HitTest(24, 44, 0, 60, 0.72).Target == TrimDragTarget.Playhead, "nearby yellow line should still be reachable");
+        Assert(track.HitTest(512, 44, 0, 60, 0).Offset == 0, "clicking empty track seeks to the pointer");
+        Assert(track.TimeAt(-100) == 0 && track.TimeAt(1100) == 60, "pointer capture clamps to video bounds");
+        Assert(!new TrimTimeline(20, 60).IsValid && !new TrimTimeline(100, double.NaN).IsValid, "unmeasured tracks are ignored");
+    }
+
+    private static void TestEditorTimeline()
+    {
+        EditSegment[] source =
+        [
+            new() { StartSeconds = 0, EndSeconds = 4 },
+            new() { StartSeconds = 4, EndSeconds = 8, IsDeleted = true },
+            new() { StartSeconds = 8, EndSeconds = 12, Crop = new CropRect(6, 8, 300, 200),
+                Speed = 2, AdditionalRotationDegreesClockwise = 90, ZoomFactor = 1.25, ZoomFocusX = 0.3, ZoomFocusY = 0.6 }
+        ];
+        var before = source.Select(s => s with { }).ToArray();
+        var first = EditorTimeline.Select(source, 1, 3);
+        Assert(first.Count == 1 && first[0].StartSeconds == 1 && first[0].EndSeconds == 3, "trim across splits");
+        first[0].Speed = 4;
+        Assert(EditorTimeline.Select(source, 4, 8).Count == 0, "only deleted frames selected");
+        var last = EditorTimeline.Select(source, 9, 11);
+        var one = EditorTimeline.CreateExport("in", "out", ExportMode.AccurateReencode, ExportContainer.Mov, last);
+        Assert(one.Segments == null && one.StartSeconds == 9 && one.EndSeconds == 11 && one.PlaybackSpeed == 2 &&
+            one.Crop == source[2].Crop && one.AdditionalRotationDegreesClockwise == 90 && one.ZoomFactor == 1.25 &&
+            one.ZoomFocusX == 0.3 && one.ZoomFocusY == 0.6, "single selected segment owns all transforms");
+        var both = EditorTimeline.Select(source, 2, 10);
+        var export = EditorTimeline.CreateExport("in", "out", ExportMode.AccurateReencode, ExportContainer.Mp4, both);
+        Assert(export.Segments is { Count: 2 } clips && clips[0] == new ExportSegment(2, 4) &&
+            clips[1] == new ExportSegment(8, 10, source[2].Crop, 90, 2, 1.25, 0.3, 0.6), "restore and clip both edges");
+        Assert(source.SequenceEqual(before), "even changes to a selected clip must not alter the source");
+    }
+
+    private static void TestPreviewRuns()
+    {
+        var runs = EditorTimeline.Runs(EditorTimeline.Select(
+        [
+            new EditSegment { StartSeconds = 0, EndSeconds = 2, Speed = 2 },
+            new EditSegment { StartSeconds = 2, EndSeconds = 4 },
+            new EditSegment { StartSeconds = 4, EndSeconds = 8, IsDeleted = true },
+            new EditSegment { StartSeconds = 8, EndSeconds = 12 }
+        ], 1, 9));
+        Assert(runs.SequenceEqual([new PreviewRun(1, 4), new PreviewRun(8, 9)]), "seek only across deleted gaps");
+        Assert(EditorTimeline.RunAtOrAfter(runs, 0) == 0 && EditorTimeline.RunAtOrAfter(runs, 3) == 0 &&
+            EditorTimeline.RunAtOrAfter(runs, 4) == 1 && EditorTimeline.RunAtOrAfter(runs, 7.9) == 1 &&
+            EditorTimeline.RunAtOrAfter(runs, 9) == 0 && EditorTimeline.RunAtOrAfter([], 0) == -1,
+            "playback outside selection and at exact boundaries");
+    }
+
+    private static void TestEditHistory()
+    {
+        var history = new EditHistory();
+        var state = new EditorState(0, 12, [new EditSegment { EndSeconds = 12 }]);
+        history.Record(state);
+        history.Record(state);
+        Assert(!history.CanUndo, "no duplicate history entries");
+        state.Segments[0].Speed = 2;
+        history.Record(state with { End = 9 });
+        var earlier = history.Move(false)!.Value;
+        Assert(earlier.State.End == 12 && earlier.State.Segments[0].Speed == 1 && earlier.Output == null, "isolated undo");
+        earlier.State.Segments[0].IsDeleted = true;
+        Assert(history.Move(true)!.Value.State.Segments[0].Speed == 2, "redo");
+        Assert(!history.Move(false)!.Value.State.Segments[0].IsDeleted, "restored clip cannot mutate history");
+        history.Record(state with { Start = 3 });
+        Assert(!history.CanRedo, "discard old future after a new edit");
+        var filename = new OutputFields("part", 1, null, "folder", true);
+        var reset = filename with { Name = "default", Copy = false };
+        history.Record(state, filename, reset);
+        Assert(history.Move(false)!.Value.Output == filename && history.Move(true)!.Value.Output == reset, "undo output reset");
+        for (int i = 1; i <= 120; i++) history.Record(state with { End = 12 + i });
+        int steps = 0;
+        while (history.Move(false) != null) steps++;
+        Assert(steps == 100, "bounded history");
+        history.Clear();
+        Assert(!history.CanUndo && !history.CanRedo, "no history for a new file");
+    }
+
+    private static void TestTrimSeek()
+    {
+        var seek = new TrimSeek();
+        seek.Move(5);
+        Assert(seek.TakePreview(100) == 5, "initial preview");
+        seek.Move(10);
+        Assert(seek.TakePreview(110) is null, "intermediate preview should be coalesced");
+        seek.Move(12.34);
+        Assert(seek.TakePreview(140) == 12.34 && seek.TakePreview(200) is null, "send the latest position only once");
+        Assert(seek.Resolve(5, false, 30, 1, 3000) == 12.34, "held pointer stays still even on a long pause");
+        Assert(!seek.Release(3000), "release must not seek twice to the same exact preview");
+        Assert(seek.TakePreview(3010) is null, "no preview after release");
+        Assert(seek.Resolve(12.34, true, 30, 1, 3020) == 12.34 && seek.Target.HasValue, "seek still active");
+        Assert(seek.Resolve(5, false, 30, 1, 3100) == 12.34, "ignore stale playback after release");
+        Assert(seek.Resolve(12.33, false, 30, 0, 3200) == 12.34 && !seek.NeedsUpdates, "a paused frame does not pull the head backwards");
+        Assert(seek.Resolve(12.33, false, 30, 1, 6000) == 12.34, "no backward jump after a long pause");
+        Assert(seek.Resolve(12.37, false, 30, 1, 6050) == 12.37 && seek.Target is null, "resume from the requested frame");
+        seek.Move(1);
+        Assert(seek.Release(6400), "a quick release must still send its final position");
+        Assert(seek.Resolve(1.42, false, 30, 4, 6520) == 1.42, "allow playback to advance at the edit speed");
+        seek.Move(50);
+        seek.Release(6600);
+        Assert(seek.Resolve(2, false, null, 0, 8600) == 2, "a failed seek must not pin future playback");
+        seek.Move(8);
+        seek.Reset();
+        Assert(seek.Target is null && seek.TakePreview(9000) is null, "a file change drops the old target");
+    }
+
+    private static void TestThumbnailSamples()
+    {
+        for (var count = 1; count <= 12; count++)
+        {
+            Assert(ThumbnailSamples.TileOrder(count).Order().SequenceEqual(Enumerable.Range(0, count)), "each tile is requested once");
+        }
+        for (var seconds = 2; seconds <= 900; seconds++)
+        {
+            var times = ThumbnailSamples.PreviewTimes(seconds);
+            var order = ThumbnailSamples.PreviewOrder(times.Length).ToArray();
+            Assert(order.Order().SequenceEqual(Enumerable.Range(0, times.Length)), "each preview is requested once");
+            Assert(times[0] > 0 && times[^1] < seconds && times.SequenceEqual(times.Distinct().Order()), "timestamps sorted and in bounds");
+            var shared = order.Take(12).Select(i => times[i]).Order();
+            Assert(shared.SequenceEqual(Enumerable.Range(0, 12).Select(i => ThumbnailSamples.Time(i, 12, seconds))), "reuse exact midpoints");
+        }
     }
 
     private static void TestDisplayDimensions()

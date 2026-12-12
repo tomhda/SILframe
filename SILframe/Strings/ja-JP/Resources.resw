@@ -22,7 +22,7 @@
     <value>常時表示（動画領域を確保）</value>
   </data>
   <data name="ApproximateCopyCheckBox.Content" xml:space="preserve">
-    <value>高速切り出し（画質維持）</value>
+    <value>高速切り出し</value>
   </data>
   <data name="ApproximateCopyCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>高速切り出し（画質維持）。境界が前後する場合があり、クロップ・回転・ズーム・速度変更とは併用できません</value>
@@ -99,9 +99,6 @@
   <data name="CropMode_TooltipInactive" xml:space="preserve">
     <value>四隅と四辺の8つのハンドルで範囲を調整</value>
   </data>
-  <data name="CropResetButton.Content" xml:space="preserve">
-    <value>解除</value>
-  </data>
   <data name="CropResetButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>クロップを解除</value>
   </data>
@@ -109,7 +106,7 @@
     <value>クロップを解除して画面全体に戻す</value>
   </data>
   <data name="Crop_OutputSize" xml:space="preserve">
-    <value>出力 {0} × {1} px</value>
+    <value>{0} × {1} px</value>
   </data>
   <data name="DeleteSegmentButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>この区間を削除</value>
@@ -177,17 +174,8 @@
   <data name="EditRangeText.Text" xml:space="preserve">
     <value>開始と終了を確認してください</value>
   </data>
-  <data name="EditRange_Confirm" xml:space="preserve">
-    <value>開始と終了を確認してください</value>
-  </data>
   <data name="EditRange_Invalid" xml:space="preserve">
-    <value>開始は 0 以上、終了は開始より後にしてください</value>
-  </data>
-  <data name="EditRange_Multi" xml:space="preserve">
-    <value>{0} 区間・合計 {1}</value>
-  </data>
-  <data name="EditRange_Single" xml:space="preserve">
-    <value>{0} 〜 {1}（長さ {2}）</value>
+    <value>開始と終了を確認</value>
   </data>
   <data name="EditorTitle.Text" xml:space="preserve">
     <value>編集</value>
@@ -438,17 +426,11 @@
   <data name="OutputFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>保存先フォルダーを選択</value>
   </data>
-  <data name="OutputFolderLabel.Text" xml:space="preserve">
-    <value>保存先</value>
-  </data>
   <data name="OutputFolderText.Text" xml:space="preserve">
-    <value>元動画と同じフォルダー</value>
-  </data>
-  <data name="OutputFolderText.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>元動画と同じフォルダー</value>
+    <value>元動画のフォルダー</value>
   </data>
   <data name="OutputFolder_Default" xml:space="preserve">
-    <value>元動画と同じフォルダー</value>
+    <value>元動画のフォルダー</value>
   </data>
   <data name="OutputNameBox.PlaceholderText" xml:space="preserve">
     <value>ファイル名</value>
@@ -579,26 +561,11 @@
   <data name="TrimEndLabel.Text" xml:space="preserve">
     <value>終了</value>
   </data>
-  <data name="TrimEndReadout.Text" xml:space="preserve">
-    <value>終了 00:00</value>
-  </data>
   <data name="TrimPlayheadKnob.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>現在位置をドラッグ</value>
   </data>
   <data name="TrimPlayheadLine.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>現在の再生位置</value>
-  </data>
-  <data name="TrimPlayheadReadout.Text" xml:space="preserve">
-    <value>再生位置 00:00</value>
-  </data>
-  <data name="TrimReadout_End" xml:space="preserve">
-    <value>終了 {0}</value>
-  </data>
-  <data name="TrimReadout_Position" xml:space="preserve">
-    <value>再生位置 {0}</value>
-  </data>
-  <data name="TrimReadout_Start" xml:space="preserve">
-    <value>開始 {0}</value>
   </data>
   <data name="TrimStartBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>開始時刻</value>
@@ -611,9 +578,6 @@
   </data>
   <data name="TrimStartLabel.Text" xml:space="preserve">
     <value>開始</value>
-  </data>
-  <data name="TrimStartReadout.Text" xml:space="preserve">
-    <value>開始 00:00</value>
   </data>
   <data name="TrimTimelineCanvas.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>トリミング範囲と再生位置</value>
@@ -711,5 +675,38 @@
   </data>
   <data name="Settings_BarSeekPreview" xml:space="preserve">
     <value>シークバーのサムネイル</value>
+  </data>
+  <data name="EditUndoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>元に戻す</value>
+  </data>
+  <data name="EditUndoButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>元に戻す (Ctrl+Z)</value>
+  </data>
+  <data name="EditRedoButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>やり直す</value>
+  </data>
+  <data name="EditRedoButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>やり直す (Ctrl+Y)</value>
+  </data>
+  <data name="EditStartButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>選択範囲の先頭へ</value>
+  </data>
+  <data name="EditStartButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>選択範囲の先頭へ</value>
+  </data>
+  <data name="EditRepeatButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>選択範囲をリピート</value>
+  </data>
+  <data name="EditRepeatButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>選択範囲をリピート</value>
+  </data>
+  <data name="SplitLabel.Text" xml:space="preserve">
+    <value>分割</value>
+  </data>
+  <data name="EditRange_Duration" xml:space="preserve">
+    <value>長さ  {0}</value>
+  </data>
+  <data name="EditRange_Empty" xml:space="preserve">
+    <value>範囲内はすべて削除済み</value>
   </data>
 </root>

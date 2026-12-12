@@ -12,7 +12,6 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Windowing;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -24,7 +23,6 @@ namespace SILframe;
 
 public sealed partial class MainWindow : Window
 {
-    private enum TrimDragTarget { Playhead, Start, End }
     private enum CropDragHandle { TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left }
 
     private const int VirtualKeyControl = 0x11;
@@ -53,19 +51,8 @@ public sealed partial class MainWindow : Window
     private Windows.Foundation.Point? _cropDragPointerOrigin;
     private Windows.Foundation.Point? _cropDragHandleOrigin;
     private CancellationTokenSource? _exportCancellation;
-    private CancellationTokenSource? _thumbnailCancellation;
-    private string? _thumbnailSourcePath;
-    private int _thumbnailRotation = -1;
-    private string? _thumbnailFailedSourcePath;
-    private int _thumbnailFailedRotation;
-    private bool _hasThumbnailFailure;
-    private IReadOnlyList<BitmapImage> _thumbnailBitmaps = Array.Empty<BitmapImage>();
-    private int _thumbnailFrameCount;
     private bool _isUpdatingTimeline;
     private bool _isTimelineDragging;
-    private bool _isTrimTimelineDragging;
-    private double _trimDragPointerOffset;
-    private TrimDragTarget _trimDragTarget;
     private bool _isMuted;
     private bool _isFullscreen;
     private bool _isApplyingDisplayMode;
@@ -87,10 +74,8 @@ public sealed partial class MainWindow : Window
     private double _editSpeed = 1;
     private const int MaxSegmentCount = 20;
     private const double SegmentSplitEdgeTolerance = 0.1;
-    private const double SegmentMinLength = 0.05;
     private readonly List<EditSegment> _segments = new();
     private int _currentSegmentIndex = -1;
-    private bool _isSyncingSegments;
     private readonly List<Microsoft.UI.Xaml.Shapes.Rectangle> _segmentSplitLines = new();
     private readonly List<Border> _segmentDeletedOverlays = new();
     private Border? _segmentSelectedBar;
@@ -132,6 +117,7 @@ public sealed partial class MainWindow : Window
         TrimEndBox.NumberFormatter = new TrimTimeFormatter();
         TrimStartBox.ValueChanged += TrimBox_ValueChanged;
         TrimEndBox.ValueChanged += TrimBox_ValueChanged;
+        InitializeZoomHistory();
         ZoomSlider.ValueChanged += ZoomSlider_ValueChanged;
         _initialPath = string.IsNullOrWhiteSpace(initialPath) ? null : initialPath;
         _settings = PlayerSettings.Load();
@@ -218,7 +204,11 @@ public sealed partial class MainWindow : Window
         TracksButtonFlyout.Closed += (_, _) => ControlsFlyoutClosed();
         SetButtonLabel(TracksButton, Strings.Get("Tracks_Button"));
         SetButtonLabel(CopyFrameButton, Strings.Get("ContextMenu_CopyFrame"));
-        RootGrid.SizeChanged += (_, _) => UpdateControlBarButtons();
+        RootGrid.SizeChanged += (_, e) =>
+        {
+            UpdateControlBarButtons();
+            UpdateEditorViewport(e.NewSize);
+        };
         NotificationBar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (_, _) =>
         {
             NotificationBar.Visibility = NotificationBar.IsOpen ? Visibility.Visible : Visibility.Collapsed;
@@ -682,6 +672,11 @@ public sealed partial class MainWindow : Window
             InlineNoticeText.Text = string.Empty;
             _noticeTimer?.Stop();
             _statusTimer?.Stop();
+            ResetTrimInteraction();
+            ClearPreviewLimits();
+            _previewRuns.Clear();
+            EditRepeatButton.IsChecked = false;
+            _history.Clear();
             var previousPlayer = _player;
             _player = null;
             SwapChainPanelInterop.Attach(MpvSwapChainPanel, IntPtr.Zero);
@@ -696,12 +691,6 @@ public sealed partial class MainWindow : Window
             OutputContainerComboBox.SelectedIndex = 0;
             CancelThumbnailGeneration();
             TrimThumbnailStrip.Children.Clear();
-            _thumbnailSourcePath = null;
-            _thumbnailRotation = -1;
-            _thumbnailFailedSourcePath = null;
-            _hasThumbnailFailure = false;
-            _thumbnailBitmaps = Array.Empty<BitmapImage>();
-            _thumbnailFrameCount = 0;
             _mediaInfo = null;
             _externalSubtitleName = null;
             _externalSubtitleTrackId = -1;
@@ -731,7 +720,7 @@ public sealed partial class MainWindow : Window
             EmptyState.Visibility = Visibility.Collapsed;
             TimelineSlider.IsEnabled = false;
             OutputFolderText.Text = Strings.Get("OutputFolder_Default");
-            ToolTipService.SetToolTip(OutputFolderText, Strings.Get("OutputFolder_Default"));
+            ToolTipService.SetToolTip(OutputFolderButton, Strings.Get("OutputFolder_Default"));
             OutputNameBox.Text = $"{Path.GetFileNameWithoutExtension(fullPath)}-clip";
             CropInfoText.Text = string.Empty;
             CropResetButton.IsEnabled = false;
@@ -742,12 +731,12 @@ public sealed partial class MainWindow : Window
             HdrNoteText.Visibility = Visibility.Collapsed;
 
             var (width, height) = GetCompositionSize();
-            var player = await Task.Run(() => new MpvController(_settings.Volume, message =>
+            var player = await Task.Run(() => new MpvController(_settings.Volume, _ =>
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     if (!_isClosing && string.Equals(_loadedPath, fullPath, StringComparison.OrdinalIgnoreCase))
                     {
-                        ShowError(message);
+                        ShowError(Strings.Get("Error_PlaybackFailed"));
                         _playbackFailedPath = fullPath;
                         UpdateWindowTitle();
                     }
@@ -843,6 +832,7 @@ public sealed partial class MainWindow : Window
                 TrimStartBox.Value = 0;
                 TrimEndBox.Value = inspected.DurationSeconds;
                 ResetSegmentsToFullRange();
+                RecordEdit();
                 HdrNoteText.Visibility = inspected.IsHdr ? Visibility.Visible : Visibility.Collapsed;
                 UpdateZoomControls();
                 UpdateRotationControl();
@@ -909,7 +899,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var position = _player.GetNumber("time-pos");
+        var position = ReadPlaybackPosition();
         var duration = _player.GetNumber("duration");
         if (position.HasValue && duration.HasValue && duration.Value > 0)
         {
@@ -922,54 +912,19 @@ public sealed partial class MainWindow : Window
             }
 
             TimeText.Text = $"{FormatTime(position.Value)} / {FormatTime(duration.Value)}";
-            UpdateTrimTimeline(position.Value);
-            if (EditorPanel.Visibility == Visibility.Visible && _mediaInfo is not null && _segments.Count > 0 && !_isExporting)
+            if (EditorPanel.Visibility == Visibility.Visible)
             {
-                var selectedSegment = GetSelectedSegmentIndex(position.Value);
-                if (selectedSegment >= 0 && selectedSegment != _currentSegmentIndex)
-                {
-                    SwitchEditorSegment(selectedSegment);
-                }
-
-                if (_currentSegmentIndex >= 0 && _currentSegmentIndex < _segments.Count && _segments[_currentSegmentIndex].IsDeleted)
-                {
-                    var segmentIsPaused = _player.GetFlag("pause");
-                    if (!segmentIsPaused && !_isTrimTimelineDragging && !_isTimelineDragging)
-                    {
-                        var nextSegment = -1;
-                        for (var segmentIndex = _currentSegmentIndex + 1; segmentIndex < _segments.Count; segmentIndex++)
-                        {
-                            if (!_segments[segmentIndex].IsDeleted)
-                            {
-                                nextSegment = segmentIndex;
-                                break;
-                            }
-                        }
-
-                        try
-                        {
-                            if (nextSegment >= 0)
-                            {
-                                _player.SeekAbsolute(_segments[nextSegment].StartSeconds);
-                            }
-                            else
-                            {
-                                _player.SeekAbsolute(GetEditorRangeEnd());
-                                _player.SetPaused(true);
-                            }
-                        }
-                        catch (Exception seekException)
-                        {
-                            App.WriteErrorLog(seekException);
-                        }
-                    }
-                }
+                DrawPlayhead(Timeline, position.Value);
+                FollowEditorPosition(position.Value);
+                UpdateSplitAvailability(position.Value);
             }
         }
 
         var isPaused = _player.GetFlag("pause");
+        TrackPlayhead(EditorPanel.Visibility == Visibility.Visible && (!isPaused || _trimSeek.NeedsUpdates || _resumeAfterRestartSeek));
         PlayIcon.Glyph = isPaused ? "\uE768" : "\uE769";
-        EditPlayIcon.Glyph = isPaused ? "\uE768" : "\uE769";
+        EditPlayIcon.Visibility = isPaused ? Visibility.Visible : Visibility.Collapsed;
+        EditPauseIcon.Visibility = isPaused ? Visibility.Collapsed : Visibility.Visible;
         PlayButton.SetValue(Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty, isPaused ? Strings.Get("Accessibility_Play") : Strings.Get("Accessibility_Pause"));
         EditPlayButton.SetValue(Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty, isPaused ? Strings.Get("Accessibility_Play") : Strings.Get("Accessibility_Pause"));
     }
@@ -1002,12 +957,22 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (_player is { } player && player.GetFlag("pause") && player.GetFlag("eof-reached"))
+            if (_trimDragTarget.HasValue)
+            {
+                _resumeAfterTrimDrag = !_resumeAfterTrimDrag;
+                return;
+            }
+            if (EditorPanel.Visibility == Visibility.Visible)
+            {
+                ToggleEditorPlayback();
+            }
+            else if (_player is { } player && player.GetFlag("pause") && player.GetFlag("eof-reached"))
             {
                 // Stopped at the end of the file: Play starts over instead of doing nothing.
                 // Unpausing only sticks once the seek has left the end of the file,
                 // so RefreshStatus resumes playback on a later tick.
-                player.SeekAbsolute(EditorPanel.Visibility == Visibility.Visible ? GetEditorRangeStart() : 0);
+                _trimSeek.Reset();
+                player.SeekAbsolute(0);
                 _resumeAfterRestartSeek = true;
             }
             else
@@ -1036,6 +1001,9 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            FinishTrimDrag();
+            _trimSeek.Reset();
+            ClearPreviewLimits();
             _player?.StepFrame(backwards);
             RefreshStatus();
         }
@@ -1050,7 +1018,26 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            _player?.SeekRelative(seconds);
+            FinishTrimDrag();
+            _trimSeek.Reset();
+            if (EditorPanel.Visibility == Visibility.Visible && _player is { } player)
+            {
+                var target = Math.Clamp((EditorPosition() ?? 0) + seconds, 0, _mediaInfo?.DurationSeconds ?? 0);
+                var playing = !player.GetFlag("pause");
+                ClearPreviewLimits();
+                if (playing)
+                {
+                    StartEditorPlayback(target, seek: true);
+                }
+                else
+                {
+                    player.SeekAbsolute(target);
+                }
+            }
+            else
+            {
+                _player?.SeekRelative(seconds);
+            }
         }
         catch (Exception ex)
         {
@@ -1094,517 +1081,6 @@ public sealed partial class MainWindow : Window
         {
             App.WriteErrorLog(ex);
             ShowError(Strings.Get("Error_SeekFailed"));
-        }
-    }
-
-    private void TrimTimelineCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        UpdateTrimTimeline();
-        if (EditorPanel.Visibility == Visibility.Visible && TrimThumbnailStrip.Children.Count == 0 && _thumbnailCancellation is null)
-        {
-            _ = LoadTrimThumbnailsAsync();
-        }
-    }
-
-    private void TrimTimelineCanvas_PointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (_mediaInfo is null || !double.IsFinite(_mediaInfo.DurationSeconds) || _mediaInfo.DurationSeconds <= 0)
-        {
-            return;
-        }
-
-        var point = e.GetCurrentPoint(TrimTimelineCanvas).Position;
-        var width = TrimTimelineCanvas.ActualWidth;
-        var pad = 8d;
-        var trackWidth = Math.Max(0, width - pad * 2);
-        if (trackWidth <= 0)
-        {
-            return;
-        }
-
-        var duration = _mediaInfo.DurationSeconds;
-        var startValue = double.IsFinite(TrimStartBox.Value) ? Math.Clamp(TrimStartBox.Value, 0, duration) : 0;
-        var endValue = double.IsFinite(TrimEndBox.Value) ? Math.Clamp(TrimEndBox.Value, 0, duration) : duration;
-        var startX = pad + startValue / duration * trackWidth;
-        var endX = pad + endValue / duration * trackWidth;
-        var currentPosition = _player?.GetNumber("time-pos") ?? 0;
-        currentPosition = double.IsFinite(currentPosition) ? Math.Clamp(currentPosition, 0, duration) : 0;
-        var playheadX = pad + currentPosition / duration * trackWidth;
-        var startDistance = Math.Abs(point.X - startX);
-        var endDistance = Math.Abs(point.X - endX);
-        var playheadDistance = Math.Abs(point.X - playheadX);
-        const double trimHandleHitRadius = 20;
-        const double playheadHitRadius = 14;
-        var onPlayheadKnob = point.Y <= 16 && playheadDistance <= playheadHitRadius;
-        _trimDragTarget = onPlayheadKnob
-            ? TrimDragTarget.Playhead
-            : Math.Min(startDistance, endDistance) <= trimHandleHitRadius
-                ? startDistance <= endDistance ? TrimDragTarget.Start : TrimDragTarget.End
-                : TrimDragTarget.Playhead;
-        var dragAnchorX = _trimDragTarget switch
-        {
-            TrimDragTarget.Start => startX,
-            TrimDragTarget.End => endX,
-            _ => playheadX
-        };
-        _trimDragPointerOffset = Math.Abs(point.X - dragAnchorX) <= (_trimDragTarget == TrimDragTarget.Playhead ? playheadHitRadius : trimHandleHitRadius)
-            ? point.X - dragAnchorX
-            : 0;
-        _isTrimTimelineDragging = true;
-        TrimTimelineCanvas.CapturePointer(e.Pointer);
-        MoveTrimTimeline(point.X);
-        e.Handled = true;
-    }
-
-    private void TrimTimelineCanvas_PointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_isTrimTimelineDragging)
-        {
-            return;
-        }
-
-        if (!e.GetCurrentPoint(TrimTimelineCanvas).Properties.IsLeftButtonPressed)
-        {
-            FinishTrimDrag(e);
-            return;
-        }
-
-        MoveTrimTimeline(e.GetCurrentPoint(TrimTimelineCanvas).Position.X);
-        e.Handled = true;
-    }
-
-    private void TrimTimelineCanvas_PointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_isTrimTimelineDragging)
-        {
-            return;
-        }
-
-        MoveTrimTimeline(e.GetCurrentPoint(TrimTimelineCanvas).Position.X);
-        FinishTrimDrag(e);
-    }
-
-    private void TrimTimelineCanvas_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
-    {
-        // ReleasePointerCapture also raises this after PointerReleased; that path is a no-op.
-        _isTrimTimelineDragging = false;
-        _trimDragPointerOffset = 0;
-        UpdateTrimTimeline();
-    }
-
-    private void FinishTrimDrag(PointerRoutedEventArgs e)
-    {
-        _isTrimTimelineDragging = false;
-        _trimDragPointerOffset = 0;
-        TrimTimelineCanvas.ReleasePointerCapture(e.Pointer);
-        e.Handled = true;
-    }
-
-    private void TrimTimelineCanvas_PointerCanceled(object sender, PointerRoutedEventArgs e)
-    {
-        _isTrimTimelineDragging = false;
-        _trimDragPointerOffset = 0;
-        UpdateTrimTimeline();
-    }
-
-    private void MoveTrimTimeline(double x)
-    {
-        if (_mediaInfo is null || !double.IsFinite(_mediaInfo.DurationSeconds) || _mediaInfo.DurationSeconds <= 0)
-        {
-            return;
-        }
-
-        var width = TrimTimelineCanvas.ActualWidth;
-        var pad = 8d;
-        var trackWidth = Math.Max(0, width - pad * 2);
-        if (trackWidth <= 0)
-        {
-            return;
-        }
-
-        var duration = _mediaInfo.DurationSeconds;
-        var adjustedX = Math.Clamp(x - _trimDragPointerOffset, pad, pad + trackWidth);
-        var seconds = Math.Clamp((adjustedX - pad) / trackWidth, 0, 1) * duration;
-        switch (_trimDragTarget)
-        {
-            case TrimDragTarget.Start:
-                var endValue = double.IsFinite(TrimEndBox.Value) ? TrimEndBox.Value : duration;
-                var latestStart = Math.Floor(Math.Max(0, endValue - 0.01) * 100) / 100;
-                TrimStartBox.Value = Math.Clamp(Math.Round(seconds, 2, MidpointRounding.AwayFromZero), 0, latestStart);
-                break;
-            case TrimDragTarget.End:
-                var startValue = double.IsFinite(TrimStartBox.Value) ? TrimStartBox.Value : 0;
-                var earliestEnd = Math.Ceiling(Math.Min(duration, startValue + 0.01) * 100) / 100;
-                var latestEnd = Math.Floor(duration * 100) / 100;
-                TrimEndBox.Value = Math.Clamp(Math.Round(seconds, 2, MidpointRounding.AwayFromZero), Math.Min(earliestEnd, latestEnd), latestEnd);
-                break;
-            default:
-                var position = Math.Clamp(seconds, 0, duration);
-                _isUpdatingTimeline = true;
-                TimelineSlider.Value = position;
-                _isUpdatingTimeline = false;
-                SeekToTimelineValue();
-                UpdateTrimTimeline(position);
-                break;
-        }
-    }
-
-    private void UpdateTrimTimeline(double? playheadSeconds = null)
-    {
-        var width = TrimTimelineCanvas.ActualWidth;
-        const double pad = 8;
-        const double trackY = 6;
-        const double trackHeight = 52;
-        var trackWidth = Math.Max(0, width - pad * 2);
-        var duration = _mediaInfo?.DurationSeconds ?? 0;
-        if (trackWidth <= 0 || !double.IsFinite(duration) || duration <= 0)
-        {
-            return;
-        }
-
-        var start = double.IsFinite(TrimStartBox.Value) ? Math.Clamp(TrimStartBox.Value, 0, duration) : 0;
-        var end = double.IsFinite(TrimEndBox.Value) ? Math.Clamp(TrimEndBox.Value, 0, duration) : duration;
-        var position = playheadSeconds ?? _player?.GetNumber("time-pos") ?? 0;
-        position = Math.Clamp(position, 0, duration);
-        var startX = pad + start / duration * trackWidth;
-        var endX = pad + end / duration * trackWidth;
-        var playheadX = pad + position / duration * trackWidth;
-
-        SetTimelineElement(TrimTimelineBase, pad, trackY, trackWidth, trackHeight);
-        SetTimelineElement(TrimTimelineBefore, pad, trackY, Math.Max(0, startX - pad), trackHeight);
-        SetTimelineElement(TrimTimelineSelection, startX, trackY, Math.Max(0, endX - startX), trackHeight);
-        SetTimelineElement(TrimTimelineAfter, endX, trackY, Math.Max(0, pad + trackWidth - endX), trackHeight);
-        PositionThumbnailStrip(trackWidth);
-        SetTimelineElement(TrimStartHandle, startX - TrimStartHandle.Width / 2, 8, TrimStartHandle.Width, TrimStartHandle.Height);
-        SetTimelineElement(TrimEndHandle, endX - TrimEndHandle.Width / 2, 8, TrimEndHandle.Width, TrimEndHandle.Height);
-        SetTimelineElement(TrimPlayheadLine, playheadX - TrimPlayheadLine.Width / 2, 1, TrimPlayheadLine.Width, TrimPlayheadLine.Height);
-        SetTimelineElement(TrimPlayheadKnob, playheadX - TrimPlayheadKnob.Width / 2, 0, TrimPlayheadKnob.Width, TrimPlayheadKnob.Height);
-
-        TrimStartReadout.Text = Strings.Format("TrimReadout_Start", FormatTime(start));
-        TrimPlayheadReadout.Text = Strings.Format("TrimReadout_Position", FormatTime(position));
-        TrimEndReadout.Text = Strings.Format("TrimReadout_End", FormatTime(end));
-        UpdateSegmentTimelineVisuals(trackWidth, duration, pad, trackY, trackHeight, position);
-    }
-
-    private void PositionThumbnailStrip(double width)
-    {
-        TrimThumbnailStrip.Width = width;
-        TrimThumbnailStrip.Height = 52;
-        if (_thumbnailBitmaps.Count == 0 || _thumbnailFrameCount <= 0 || width <= 0)
-        {
-            TrimThumbnailStrip.Children.Clear();
-            return;
-        }
-
-        var tiles = TrimThumbnailStrip.Children.OfType<Image>().ToArray();
-        if (tiles.Length != _thumbnailFrameCount)
-        {
-            TrimThumbnailStrip.Children.Clear();
-            for (var index = 0; index < _thumbnailFrameCount; index++)
-            {
-                TrimThumbnailStrip.Children.Add(new Image
-                {
-                    Source = _thumbnailBitmaps[index],
-                    Stretch = Stretch.UniformToFill,
-                    IsHitTestVisible = false
-                });
-            }
-
-            tiles = TrimThumbnailStrip.Children.OfType<Image>().ToArray();
-        }
-
-        var cellWidth = width / _thumbnailFrameCount;
-        for (var index = 0; index < tiles.Length; index++)
-        {
-            tiles[index].Width = cellWidth;
-            tiles[index].Height = 52;
-            Canvas.SetLeft(tiles[index], index * cellWidth);
-            Canvas.SetTop(tiles[index], 0);
-        }
-    }
-
-    private async Task LoadTrimThumbnailsAsync(bool force = false)
-    {
-        if (_loadedPath is not { } sourcePath || _mediaInfo is not { } mediaInfo ||
-            !double.IsFinite(mediaInfo.DurationSeconds) || mediaInfo.DurationSeconds <= 0)
-        {
-            return;
-        }
-
-        var stripWidth = Math.Max(0, TrimTimelineCanvas.ActualWidth - 16);
-        if (stripWidth <= 0)
-        {
-            return;
-        }
-
-        var rotation = 0;
-        if (!force && string.Equals(_thumbnailSourcePath, sourcePath, StringComparison.OrdinalIgnoreCase) &&
-            _thumbnailRotation == rotation && TrimThumbnailStrip.Children.Count > 0)
-        {
-            return;
-        }
-
-        if (!force && _hasThumbnailFailure &&
-            string.Equals(_thumbnailFailedSourcePath, sourcePath, StringComparison.OrdinalIgnoreCase) &&
-            _thumbnailFailedRotation == rotation)
-        {
-            return;
-        }
-
-        CancelThumbnailGeneration();
-        TrimThumbnailStrip.Children.Clear();
-        _thumbnailBitmaps = Array.Empty<BitmapImage>();
-        _thumbnailFrameCount = 0;
-        var cancellation = new CancellationTokenSource();
-        _thumbnailCancellation = cancellation;
-        string[]? thumbnailPaths = null;
-        try
-        {
-            var count = Math.Clamp((int)Math.Round(stripWidth / 72), 2, 12);
-            count = Math.Min(count, Math.Max(1, (int)Math.Ceiling(mediaInfo.DurationSeconds * 24)));
-            thumbnailPaths = await GenerateTrimThumbnailStripAsync(sourcePath, mediaInfo.DurationSeconds, rotation, count, cancellation.Token);
-            if (thumbnailPaths is null)
-            {
-                _thumbnailFailedSourcePath = sourcePath;
-                _thumbnailFailedRotation = rotation;
-                _hasThumbnailFailure = true;
-                return;
-            }
-
-            if (cancellation.IsCancellationRequested || _isClosing ||
-                EditorPanel.Visibility != Visibility.Visible ||
-                !string.Equals(_loadedPath, sourcePath, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            var bitmaps = new List<BitmapImage>(thumbnailPaths.Length);
-            foreach (var thumbnailPath in thumbnailPaths)
-            {
-                var file = await StorageFile.GetFileFromPathAsync(thumbnailPath);
-                var bitmap = new BitmapImage();
-                using (var stream = await file.OpenReadAsync())
-                {
-                    await bitmap.SetSourceAsync(stream);
-                }
-
-                bitmaps.Add(bitmap);
-            }
-
-            if (cancellation.IsCancellationRequested || _isClosing || EditorPanel.Visibility != Visibility.Visible ||
-                !string.Equals(_loadedPath, sourcePath, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            _thumbnailBitmaps = bitmaps;
-            _thumbnailFrameCount = bitmaps.Count;
-            _thumbnailSourcePath = sourcePath;
-            _thumbnailRotation = rotation;
-            _thumbnailFailedSourcePath = null;
-            _hasThumbnailFailure = false;
-            PositionThumbnailStrip(Math.Max(0, TrimTimelineCanvas.ActualWidth - 16));
-        }
-        catch (OperationCanceledException)
-        {
-            // Loading a new video, rotation, or editor state supersedes this strip.
-        }
-        catch
-        {
-            // Keep the real timeline rail available if ffmpeg cannot decode a still frame.
-            _thumbnailFailedSourcePath = sourcePath;
-            _thumbnailFailedRotation = rotation;
-            _hasThumbnailFailure = true;
-        }
-        finally
-        {
-            if (thumbnailPaths is not null)
-            {
-                foreach (var thumbnailPath in thumbnailPaths)
-                {
-                    try
-                    {
-                        File.Delete(thumbnailPath);
-                    }
-                    catch
-                    {
-                        // A leftover temp image must not affect editing.
-                    }
-                }
-            }
-
-            if (ReferenceEquals(_thumbnailCancellation, cancellation))
-            {
-                _thumbnailCancellation = null;
-                cancellation.Dispose();
-            }
-        }
-    }
-
-    private async Task<string[]?> GenerateTrimThumbnailStripAsync(string sourcePath, double durationSeconds, int rotation, int count, CancellationToken cancellationToken)
-    {
-        var ffmpegPath = Path.Combine(AppContext.BaseDirectory, "Media", "ffmpeg.exe");
-        if (!File.Exists(ffmpegPath))
-        {
-            return null;
-        }
-
-        var outputPaths = Enumerable.Range(0, count)
-            .Select(_ => Path.Combine(Path.GetTempPath(), $"SILframe-trim-{Guid.NewGuid():N}.png"))
-            .ToArray();
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = ffmpegPath,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardError = true
-        };
-        startInfo.ArgumentList.Add("-hide_banner");
-        startInfo.ArgumentList.Add("-loglevel");
-        startInfo.ArgumentList.Add("error");
-        startInfo.ArgumentList.Add("-nostdin");
-        startInfo.ArgumentList.Add("-nostats");
-
-        for (var index = 0; index < count; index++)
-        {
-            var timestamp = durationSeconds * (index + 0.5) / count;
-            startInfo.ArgumentList.Add("-ss");
-            startInfo.ArgumentList.Add(timestamp.ToString("0.###", CultureInfo.InvariantCulture));
-            startInfo.ArgumentList.Add("-threads");
-            startInfo.ArgumentList.Add("1");
-            startInfo.ArgumentList.Add("-i");
-            startInfo.ArgumentList.Add(sourcePath);
-        }
-
-        var filters = new List<string>();
-        for (var index = 0; index < count; index++)
-        {
-            var frameFilters = new List<string>();
-            switch (rotation)
-            {
-                case 90:
-                    frameFilters.Add("transpose=clock");
-                    break;
-                case 180:
-                    frameFilters.Add("hflip,vflip");
-                    break;
-                case 270:
-                    frameFilters.Add("transpose=cclock");
-                    break;
-            }
-
-            frameFilters.Add("scale=128:72:force_original_aspect_ratio=decrease");
-            frameFilters.Add("pad=128:72:(ow-iw)/2:(oh-ih)/2");
-            frameFilters.Add("setsar=1");
-            filters.Add($"[{index}:v:0]{string.Join(',', frameFilters)}[thumb{index}]");
-        }
-
-        startInfo.ArgumentList.Add("-filter_complex");
-        startInfo.ArgumentList.Add(string.Join(';', filters));
-        for (var index = 0; index < count; index++)
-        {
-            startInfo.ArgumentList.Add("-map");
-            startInfo.ArgumentList.Add($"[thumb{index}]");
-            startInfo.ArgumentList.Add("-frames:v");
-            startInfo.ArgumentList.Add("1");
-            startInfo.ArgumentList.Add("-y");
-            startInfo.ArgumentList.Add(outputPaths[index]);
-        }
-
-        try
-        {
-            using var process = new Process { StartInfo = startInfo };
-            if (!process.Start())
-            {
-                return null;
-            }
-
-            using var cancellationRegistration = cancellationToken.Register(() =>
-            {
-                try
-                {
-                    if (!process.HasExited)
-                    {
-                        process.Kill(entireProcessTree: true);
-                    }
-                }
-                catch
-                {
-                    // The process may have exited between the check and Kill.
-                }
-            });
-
-            // The messages are not used; drain them without keeping them.
-            var errorTask = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(TimeSpan.FromSeconds(60));
-            try
-            {
-                await process.WaitForExitAsync(deadline.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                try
-                {
-                    if (!process.HasExited)
-                    {
-                        process.Kill(entireProcessTree: true);
-                    }
-                }
-                catch
-                {
-                    // The process may have exited between the check and Kill.
-                }
-
-                await process.WaitForExitAsync();
-            }
-
-            await errorTask;
-            cancellationToken.ThrowIfCancellationRequested();
-            if (deadline.IsCancellationRequested)
-            {
-                DeleteThumbnailFiles(outputPaths);
-                return null;
-            }
-
-            if (process.ExitCode != 0 || outputPaths.Any(path => !File.Exists(path)))
-            {
-                DeleteThumbnailFiles(outputPaths);
-                return null;
-            }
-
-            return outputPaths;
-        }
-        catch
-        {
-            DeleteThumbnailFiles(outputPaths);
-            throw;
-        }
-    }
-
-    private static void DeleteThumbnailFiles(IEnumerable<string> paths)
-    {
-        foreach (var path in paths)
-        {
-            try
-            {
-                File.Delete(path);
-            }
-            catch
-            {
-                // A leftover temp image must not affect editing.
-            }
-        }
-    }
-
-    private void CancelThumbnailGeneration()
-    {
-        var cancellation = _thumbnailCancellation;
-        _thumbnailCancellation = null;
-        if (cancellation is not null)
-        {
-            cancellation.Cancel();
-            cancellation.Dispose();
         }
     }
 
@@ -1697,6 +1173,7 @@ public sealed partial class MainWindow : Window
 
         UpdateApproximateCopyAvailability();
         ValidateEditRange();
+        RecordEdit();
     }
 
     private void ApplyPlayerSpeed(double speed)
@@ -1810,6 +1287,10 @@ public sealed partial class MainWindow : Window
 
         SaveEditorFieldsToCurrentSegment();
         UpdateSegmentControls();
+        if (!_zoomDragging)
+        {
+            RecordEdit();
+        }
         UpdateZoomControls();
         UpdateApproximateCopyAvailability();
     }
@@ -1837,6 +1318,7 @@ public sealed partial class MainWindow : Window
 
         SaveEditorFieldsToCurrentSegment();
         UpdateSegmentControls();
+        RecordEdit();
         UpdateZoomControls();
         UpdateApproximateCopyAvailability();
     }
@@ -2032,6 +1514,10 @@ public sealed partial class MainWindow : Window
 
     private void EndZoomPan(Pointer? pointer)
     {
+        if (_isZoomPanning)
+        {
+            RecordEdit();
+        }
         var capturedPointer = pointer ?? _zoomPanPointer;
         _isZoomPanning = false;
         _zoomPanPointerOrigin = null;
@@ -2476,6 +1962,13 @@ public sealed partial class MainWindow : Window
         }
 
         var control = (GetKeyState(VirtualKeyControl) & 0x8000) != 0;
+        if (control && EditorPanel.Visibility == Visibility.Visible &&
+            e.Key is Windows.System.VirtualKey.Z or Windows.System.VirtualKey.Y)
+        {
+            RestoreEdit(redo: e.Key == Windows.System.VirtualKey.Y || (GetKeyState(0x10) & 0x8000) != 0);
+            e.Handled = true;
+            return;
+        }
         if (control && e.Key == Windows.System.VirtualKey.O)
         {
             OpenButton_Click(this, new RoutedEventArgs());
@@ -2592,6 +2085,9 @@ public sealed partial class MainWindow : Window
         UpdateLoopFromState();
         if (showEditor)
         {
+            PauseSeekPreview();
+            _previewRuns.Clear();
+            UpdateHistoryButtons();
             ShowControls();
             if (_segments.Count == 0)
             {
@@ -2617,7 +2113,11 @@ public sealed partial class MainWindow : Window
         {
             SaveEditorFieldsToCurrentSegment();
             SetCropMode(false);
+            ResetTrimInteraction();
+            ClearPreviewLimits();
+            _previewRuns.Clear();
             CancelThumbnailGeneration();
+            ResumeSeekPreview();
             UpdateSegmentControls();
             ShowControls();
             ScheduleControlsHide();
@@ -2647,29 +2147,38 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        SetCropMode(false);
-        _crop = null;
-        _cropDragOrigin = null;
-        _activeCropHandle = null;
-        _cropDragPointerOrigin = null;
-        _cropDragHandleOrigin = null;
-        _additionalRotationDegreesClockwise = 0;
-        _editorZoomFactor = 1;
-        _editorZoomFocusX = 0.5;
-        _editorZoomFocusY = 0.5;
-        _isTrimTimelineDragging = false;
-        TrimStartBox.Value = 0;
-        TrimEndBox.Value = _mediaInfo?.DurationSeconds ?? 0;
-        ApproximateCopyCheckBox.IsChecked = false;
-        OutputContainerComboBox.SelectedIndex = 0;
-        _outputDirectory = _loadedPath is null ? null : Path.GetDirectoryName(_loadedPath);
-        OutputFolderText.Text = Strings.Get("OutputFolder_Default");
-        ToolTipService.SetToolTip(OutputFolderText, Strings.Get("OutputFolder_Default"));
-        OutputNameBox.Text = _loadedPath is null ? string.Empty : $"{Path.GetFileNameWithoutExtension(_loadedPath)}-clip";
+        var beforeReset = ReadOutputFields();
+        _restoringEdit = true;
+        try
+        {
+            SetCropMode(false);
+            _crop = null;
+            _cropDragOrigin = null;
+            _activeCropHandle = null;
+            _cropDragPointerOrigin = null;
+            _cropDragHandleOrigin = null;
+            _additionalRotationDegreesClockwise = 0;
+            _editorZoomFactor = 1;
+            _editorZoomFocusX = 0.5;
+            _editorZoomFocusY = 0.5;
+            ResetTrimInteraction();
+            TrimStartBox.Value = 0;
+            TrimEndBox.Value = _mediaInfo?.DurationSeconds ?? 0;
+            ApproximateCopyCheckBox.IsChecked = false;
+            OutputContainerComboBox.SelectedIndex = 0;
+            _outputDirectory = _loadedPath is null ? null : Path.GetDirectoryName(_loadedPath);
+            OutputFolderText.Text = Strings.Get("OutputFolder_Default");
+            ToolTipService.SetToolTip(OutputFolderButton, Strings.Get("OutputFolder_Default"));
+            OutputNameBox.Text = _loadedPath is null ? string.Empty : $"{Path.GetFileNameWithoutExtension(_loadedPath)}-clip";
 
-        _editSpeed = 1;
-        UpdateEditSpeedControl(_editSpeed);
-        ResetSegmentsToFullRange();
+            _editSpeed = 1;
+            UpdateEditSpeedControl(_editSpeed);
+            ResetSegmentsToFullRange();
+        }
+        finally
+        {
+            _restoringEdit = false;
+        }
         UpdateCropInfo();
         UpdateRotationControl();
         UpdateApproximateCopyAvailability();
@@ -2677,6 +2186,7 @@ public sealed partial class MainWindow : Window
         UpdateCropOverlay();
         ApplyEditorPreview();
         UpdateZoomControls();
+        RecordEdit(beforeReset);
         _ = LoadTrimThumbnailsAsync();
     }
 
@@ -2700,13 +2210,20 @@ public sealed partial class MainWindow : Window
 
     private void TrimBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
-        SyncSegmentsToRange();
+        if (_restoringEdit || _mediaInfo is null || EditorPanel.Visibility != Visibility.Visible)
+        {
+            return;
+        }
         ValidateEditRange();
+        if (!_trimDragTarget.HasValue)
+        {
+            RecordEdit();
+        }
     }
 
     private void MarkTrimStartButton_Click(object sender, RoutedEventArgs e)
     {
-        var position = _player?.GetNumber("time-pos");
+        var position = EditorPosition();
         if (position.HasValue && double.IsFinite(position.Value) && _mediaInfo is { DurationSeconds: > 0 } mediaInfo)
         {
             var end = double.IsFinite(TrimEndBox.Value) ? TrimEndBox.Value : mediaInfo.DurationSeconds;
@@ -2718,7 +2235,7 @@ public sealed partial class MainWindow : Window
 
     private void MarkTrimEndButton_Click(object sender, RoutedEventArgs e)
     {
-        var position = _player?.GetNumber("time-pos");
+        var position = EditorPosition();
         if (position.HasValue && double.IsFinite(position.Value) && _mediaInfo is { DurationSeconds: > 0 } mediaInfo)
         {
             var start = double.IsFinite(TrimStartBox.Value) ? TrimStartBox.Value : 0;
@@ -2756,8 +2273,8 @@ public sealed partial class MainWindow : Window
     private void ResetSegmentsToFullRange()
     {
         _segments.Clear();
-        var start = GetEditorRangeStart();
-        var end = GetEditorRangeEnd();
+        var start = 0d;
+        var end = _mediaInfo?.DurationSeconds ?? 0;
         if (!(end > start))
         {
             _currentSegmentIndex = -1;
@@ -2808,6 +2325,11 @@ public sealed partial class MainWindow : Window
             position = 0;
         }
 
+        // At an exclusive out point, the frame still on screen is on its left.
+        if (_stoppedAt == position)
+        {
+            position = Math.BitDecrement(position);
+        }
         for (var i = 0; i < _segments.Count; i++)
         {
             if (position < _segments[i].EndSeconds)
@@ -2843,7 +2365,13 @@ public sealed partial class MainWindow : Window
 
         SaveEditorFieldsToCurrentSegment();
         _currentSegmentIndex = newIndex;
-        var segment = _segments[newIndex];
+        LoadCurrentSegment();
+        ValidateEditRange();
+    }
+
+    private void LoadCurrentSegment()
+    {
+        var segment = _segments[_currentSegmentIndex];
         _crop = segment.Crop;
         _additionalRotationDegreesClockwise = segment.AdditionalRotationDegreesClockwise;
         _editorZoomFactor = segment.ZoomFactor;
@@ -2858,166 +2386,27 @@ public sealed partial class MainWindow : Window
         UpdateCropOverlay();
         ApplyEditorPreview();
         UpdateSegmentControls();
-        ValidateEditRange();
     }
 
-    private void SyncSegmentsToRange()
+    private void UpdateSegmentReadout()
     {
-        if (_isSyncingSegments || _isExporting)
+        if (_segments.Count < 2 || _currentSegmentIndex < 0 || _currentSegmentIndex >= _segments.Count)
         {
             return;
         }
-
-        if (_mediaInfo is null || EditorPanel.Visibility != Visibility.Visible)
-        {
-            return;
-        }
-
-        var duration = _mediaInfo.DurationSeconds;
-        if (!double.IsFinite(duration) || duration <= 0)
-        {
-            return;
-        }
-
-        var start = GetEditorRangeStart();
-        var end = GetEditorRangeEnd();
-        if (!(end > start))
-        {
-            return;
-        }
-
-        _isSyncingSegments = true;
-        try
-        {
-            SaveEditorFieldsToCurrentSegment();
-            if (_segments.Count == 0)
-            {
-                _segments.Add(new EditSegment
-                {
-                    StartSeconds = start,
-                    EndSeconds = end,
-                    Crop = _crop,
-                    AdditionalRotationDegreesClockwise = _additionalRotationDegreesClockwise,
-                    ZoomFactor = _editorZoomFactor,
-                    ZoomFocusX = _editorZoomFocusX,
-                    ZoomFocusY = _editorZoomFocusY,
-                    Speed = _editSpeed,
-                });
-                _currentSegmentIndex = 0;
-                UpdateSegmentControls();
-                return;
-            }
-
-            var current = _currentSegmentIndex >= 0 && _currentSegmentIndex < _segments.Count
-                ? _segments[_currentSegmentIndex]
-                : null;
-            _segments.RemoveAll(segment => segment.EndSeconds <= start || segment.StartSeconds >= end);
-            if (_segments.Count == 0)
-            {
-                _segments.Add(new EditSegment
-                {
-                    StartSeconds = start,
-                    EndSeconds = end,
-                    Crop = _crop,
-                    AdditionalRotationDegreesClockwise = _additionalRotationDegreesClockwise,
-                    ZoomFactor = _editorZoomFactor,
-                    ZoomFocusX = _editorZoomFocusX,
-                    ZoomFocusY = _editorZoomFocusY,
-                    Speed = _editSpeed,
-                });
-                _currentSegmentIndex = 0;
-                UpdateSegmentControls();
-                return;
-            }
-
-            _segments.Sort((a, b) => a.StartSeconds.CompareTo(b.StartSeconds));
-            _segments[0].StartSeconds = start;
-            _segments[^1].EndSeconds = end;
-            for (var i = 0; i < _segments.Count;)
-            {
-                var length = _segments[i].EndSeconds - _segments[i].StartSeconds;
-                if (length < SegmentMinLength && _segments.Count > 1)
-                {
-                    var removed = _segments[i];
-                    _segments.RemoveAt(i);
-                    if (i < _segments.Count)
-                    {
-                        _segments[i].StartSeconds = removed.StartSeconds;
-                    }
-                    else
-                    {
-                        _segments[^1].EndSeconds = removed.EndSeconds;
-                    }
-
-                    continue;
-                }
-
-                i++;
-            }
-
-            if (_segments.TrueForAll(segment => segment.IsDeleted))
-            {
-                // The range moved off every kept segment; bring one back so there is something to export.
-                _segments[0].IsDeleted = false;
-            }
-
-            if (current is not null && _segments.Contains(current))
-            {
-                _currentSegmentIndex = _segments.IndexOf(current);
-            }
-            else
-            {
-                if (_isCropMode)
-                {
-                    SetCropMode(false);
-                }
-
-                var position = _player?.GetNumber("time-pos") ?? start;
-                if (!double.IsFinite(position))
-                {
-                    position = start;
-                }
-
-                _currentSegmentIndex = GetSelectedSegmentIndex(Math.Clamp(position, start, end));
-                var segment = _segments[_currentSegmentIndex];
-                _crop = segment.Crop;
-                _additionalRotationDegreesClockwise = segment.AdditionalRotationDegreesClockwise;
-                _editorZoomFactor = segment.ZoomFactor;
-                _editorZoomFocusX = segment.ZoomFocusX;
-                _editorZoomFocusY = segment.ZoomFocusY;
-                _editSpeed = segment.Speed;
-                UpdateRotationControl();
-                UpdateZoomControls();
-                UpdateEditSpeedControl(_editSpeed);
-                UpdateCropInfo();
-                UpdateApproximateCopyAvailability();
-                UpdateCropOverlay();
-                ApplyEditorPreview();
-            }
-
-            UpdateSegmentControls();
-        }
-        finally
-        {
-            _isSyncingSegments = false;
-        }
+        var index = $"{_currentSegmentIndex + 1} / {_segments.Count}";
+        var description = _segments[_currentSegmentIndex].IsDeleted ? index + Strings.Get("Segment_DeletedSuffix") : index;
+        var width = EditorContent.ActualWidth;
+        var compact = width is >= 988 and < 1130 or >= 1250 and < 1320;
+        SegmentReadoutText.Text = compact ? index : description;
+        ToolTipService.SetToolTip(SegmentGroup, description);
     }
 
     private void UpdateSegmentControls()
     {
         var showGroup = EditorPanel.Visibility == Visibility.Visible && _segments.Count >= 2;
         SegmentGroup.Visibility = showGroup ? Visibility.Visible : Visibility.Collapsed;
-        SegmentSeparator.Visibility = showGroup ? Visibility.Visible : Visibility.Collapsed;
-        if (showGroup && _currentSegmentIndex >= 0 && _currentSegmentIndex < _segments.Count)
-        {
-            var readout = $"{_currentSegmentIndex + 1} / {_segments.Count}";
-            if (_segments[_currentSegmentIndex].IsDeleted)
-            {
-                readout += Strings.Get("Segment_DeletedSuffix");
-            }
-
-            SegmentReadoutText.Text = readout;
-        }
+        UpdateSegmentReadout();
 
         if (EditorPanel.Visibility != Visibility.Visible || _mediaInfo is null || _isExporting ||
             _currentSegmentIndex < 0 || _currentSegmentIndex >= _segments.Count)
@@ -3061,33 +2450,25 @@ public sealed partial class MainWindow : Window
             DeleteSegmentButton.SetValue(Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty, Strings.Get("DeleteSegment_NameDelete"));
         }
 
-        var canSplit = _segments.Count < MaxSegmentCount && !current.IsDeleted;
-        if (canSplit)
-        {
-            var splitPosition = _player?.GetNumber("time-pos");
-            if (!splitPosition.HasValue || !double.IsFinite(splitPosition.Value))
-            {
-                canSplit = false;
-            }
-            else
-            {
-                var distanceFromStart = splitPosition.Value - current.StartSeconds;
-                var distanceFromEnd = current.EndSeconds - splitPosition.Value;
-                canSplit = distanceFromStart >= SegmentSplitEdgeTolerance && distanceFromEnd >= SegmentSplitEdgeTolerance;
-            }
-        }
+        UpdateSplitAvailability(EditorPosition());
+    }
 
-        SplitButton.IsEnabled = canSplit;
+    private void UpdateSplitAvailability(double? position)
+    {
+        SplitButton.IsEnabled = !_isExporting && _currentSegmentIndex >= 0 && _currentSegmentIndex < _segments.Count &&
+            _segments.Count < MaxSegmentCount && !_segments[_currentSegmentIndex].IsDeleted && position is { } time &&
+            time - Math.Max(_segments[_currentSegmentIndex].StartSeconds, GetEditorRangeStart()) >= SegmentSplitEdgeTolerance &&
+            Math.Min(_segments[_currentSegmentIndex].EndSeconds, GetEditorRangeEnd()) - time >= SegmentSplitEdgeTolerance;
     }
 
     private void EnsureSegmentTimelineElements()
     {
         if (_segmentSelectedBar is null)
         {
-            // A white outline reads against both the thumbnails and the accent-colored range frame.
+            // Keep the active segment visually distinct from the two silver trim handles.
             _segmentSelectedBar = new Border
             {
-                BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)),
+                BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xAB, 0x43)),
                 BorderThickness = new Thickness(3),
                 CornerRadius = new CornerRadius(3),
                 IsHitTestVisible = false,
@@ -3118,14 +2499,11 @@ public sealed partial class MainWindow : Window
                 IsHitTestVisible = false,
                 Visibility = Visibility.Collapsed,
             };
+            overlay.SizeChanged += DeletedOverlay_SizeChanged;
             _segmentDeletedOverlays.Add(overlay);
             TrimTimelineCanvas.Children.Add(overlay);
         }
 
-        Canvas.SetZIndex(TrimStartHandle, 10);
-        Canvas.SetZIndex(TrimEndHandle, 10);
-        Canvas.SetZIndex(TrimPlayheadLine, 11);
-        Canvas.SetZIndex(TrimPlayheadKnob, 11);
         if (_segmentSelectedBar is not null)
         {
             Canvas.SetZIndex(_segmentSelectedBar, 4);
@@ -3140,6 +2518,27 @@ public sealed partial class MainWindow : Window
         {
             Canvas.SetZIndex(overlay, 2);
         }
+    }
+
+    private static void DeletedOverlay_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var stripes = new GeometryGroup();
+        var width = e.NewSize.Width;
+        var height = e.NewSize.Height;
+        for (var x = 0d; x < width + height; x += 10)
+        {
+            stripes.Children.Add(new LineGeometry
+            {
+                StartPoint = new Windows.Foundation.Point(Math.Max(0, x - height), Math.Min(x, height)),
+                EndPoint = new Windows.Foundation.Point(Math.Min(width, x), Math.Max(0, x - width)),
+            });
+        }
+        ((Border)sender).Child = new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = stripes,
+            Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(0x58, 0xFF, 0xFF, 0xFF)),
+            StrokeThickness = 1,
+        };
     }
 
     private void HideSegmentTimelineElements()
@@ -3160,7 +2559,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void UpdateSegmentTimelineVisuals(double trackWidth, double duration, double pad, double trackY, double trackHeight, double position)
+    private void UpdateSegmentTimelineVisuals(double trackWidth, double duration, double pad, double trackY, double trackHeight)
     {
         if (EditorPanel.Visibility != Visibility.Visible || _mediaInfo is null || _segments.Count == 0)
         {
@@ -3191,10 +2590,12 @@ public sealed partial class MainWindow : Window
             if (show && _segments.Count >= 2 && _currentSegmentIndex >= 0 && _currentSegmentIndex < _segments.Count)
             {
                 var selected = _segments[_currentSegmentIndex];
-                var x = pad + selected.StartSeconds / duration * trackWidth;
-                var width = Math.Max(0, (selected.EndSeconds - selected.StartSeconds) / duration * trackWidth);
+                var start = Math.Max(selected.StartSeconds, GetEditorRangeStart());
+                var end = Math.Min(selected.EndSeconds, GetEditorRangeEnd());
+                var x = pad + start / duration * trackWidth;
+                var width = Math.Max(0, (end - start) / duration * trackWidth);
                 SetTimelineElement(_segmentSelectedBar, x, trackY, width, trackHeight);
-                _segmentSelectedBar.Visibility = Visibility.Visible;
+                _segmentSelectedBar.Visibility = width > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
             else
             {
@@ -3245,14 +2646,14 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var position = _player?.GetNumber("time-pos");
+        var position = EditorPosition();
         if (!position.HasValue || !double.IsFinite(position.Value))
         {
             return;
         }
 
         var rounded = Math.Round(Math.Clamp(position.Value, 0, _mediaInfo.DurationSeconds), 2, MidpointRounding.AwayFromZero);
-        if (!(rounded > current.StartSeconds && rounded < current.EndSeconds))
+        if (rounded - GetEditorRangeStart() < SegmentSplitEdgeTolerance || GetEditorRangeEnd() - rounded < SegmentSplitEdgeTolerance)
         {
             return;
         }
@@ -3263,18 +2664,7 @@ public sealed partial class MainWindow : Window
         }
 
         SaveEditorFieldsToCurrentSegment();
-        var right = new EditSegment
-        {
-            StartSeconds = rounded,
-            EndSeconds = current.EndSeconds,
-            Crop = current.Crop,
-            AdditionalRotationDegreesClockwise = current.AdditionalRotationDegreesClockwise,
-            ZoomFactor = current.ZoomFactor,
-            ZoomFocusX = current.ZoomFocusX,
-            ZoomFocusY = current.ZoomFocusY,
-            Speed = current.Speed,
-            IsDeleted = false,
-        };
+        var right = current with { StartSeconds = rounded };
         current.EndSeconds = rounded;
         _segments.Insert(_currentSegmentIndex + 1, right);
         _currentSegmentIndex++;
@@ -3287,6 +2677,7 @@ public sealed partial class MainWindow : Window
         ApplyEditorPreview();
         UpdateSegmentControls();
         ValidateEditRange();
+        RecordEdit();
     }
 
     private void DeleteSegmentButton_Click(object sender, RoutedEventArgs e)
@@ -3330,6 +2721,7 @@ public sealed partial class MainWindow : Window
         UpdateApproximateCopyAvailability();
         UpdateSegmentControls();
         ValidateEditRange();
+        RecordEdit();
     }
 
     private void MergeSegmentButton_Click(object sender, RoutedEventArgs e)
@@ -3356,65 +2748,37 @@ public sealed partial class MainWindow : Window
         previous.IsDeleted = previous.IsDeleted && removed.IsDeleted;
         _segments.RemoveAt(_currentSegmentIndex);
         _currentSegmentIndex--;
-        _crop = previous.Crop;
-        _additionalRotationDegreesClockwise = previous.AdditionalRotationDegreesClockwise;
-        _editorZoomFactor = previous.ZoomFactor;
-        _editorZoomFocusX = previous.ZoomFocusX;
-        _editorZoomFocusY = previous.ZoomFocusY;
-        _editSpeed = previous.Speed;
-        UpdateRotationControl();
-        UpdateZoomControls();
-        UpdateEditSpeedControl(_editSpeed);
-        UpdateCropInfo();
-        UpdateApproximateCopyAvailability();
-        UpdateCropOverlay();
-        ApplyEditorPreview();
-        UpdateSegmentControls();
+        LoadCurrentSegment();
         ValidateEditRange();
+        RecordEdit();
     }
 
     private void ValidateEditRange()
     {
-        SyncSegmentsToRange();
-        if (_mediaInfo is null)
+        if (_mediaInfo is null || EditorPanel.Visibility != Visibility.Visible)
         {
             ExportButton.IsEnabled = false;
-            EditRangeText.Text = Strings.Get("EditRange_Confirm");
-            UpdateTrimTimeline();
             return;
         }
 
         var start = TrimStartBox.Value;
         var end = TrimEndBox.Value;
         var valid = double.IsFinite(start) && double.IsFinite(end) && start >= 0 && end > start && end <= _mediaInfo.DurationSeconds;
-        ExportButton.IsEnabled = valid && !_isExporting;
-        if (valid)
+        SaveEditorFieldsToCurrentSegment();
+        var clips = valid ? SelectedClips() : new List<EditSegment>();
+        ExportButton.IsEnabled = clips.Count > 0 && !_isExporting;
+        UpdatePreviewRuns(clips);
+        UpdateHistoryButtons();
+        if (!_isExporting)
         {
-            if (EditorPanel.Visibility == Visibility.Visible && _segments.Count >= 2)
-            {
-                var remainingCount = 0;
-                var totalOutputLength = 0d;
-                foreach (var segment in _segments)
-                {
-                    if (!segment.IsDeleted)
-                    {
-                        remainingCount++;
-                        totalOutputLength += (segment.EndSeconds - segment.StartSeconds) / segment.Speed;
-                    }
-                }
-
-                EditRangeText.Text = Strings.Format("EditRange_Multi", remainingCount, FormatTime(totalOutputLength));
-            }
-            else
-            {
-                EditRangeText.Text = Strings.Format("EditRange_Single", FormatTime(start), FormatTime(end), FormatTime(end - start));
-            }
+            var length = clips.Sum(clip => (clip.EndSeconds - clip.StartSeconds) / clip.Speed);
+            EditRangeText.Text = !valid ? Strings.Get("EditRange_Invalid") :
+                clips.Count == 0 ? Strings.Get("EditRange_Empty") :
+                Strings.Format("EditRange_Duration", TrimTimeFormatter.FormatSeconds(length));
+            CropInfoText.Visibility = clips.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        else
-        {
-            EditRangeText.Text = Strings.Get("EditRange_Invalid");
-        }
-
+        UpdateCropInfo();
+        UpdateApproximateCopyAvailability();
         UpdateTrimTimeline();
     }
 
@@ -3477,6 +2841,7 @@ public sealed partial class MainWindow : Window
             _cropDragPointerOrigin = null;
             _cropDragHandleOrigin = null;
         }
+        CropModeIcon.Glyph = _isCropMode ? "\uE73E" : "\uE7A8";
         CropModeButtonText.Text = _isCropMode ? Strings.Get("CropButton_Done") : Strings.Get("CropButton_Crop");
         CropModeButton.SetValue(Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty, _isCropMode ? Strings.Get("CropMode_NameActive") : Strings.Get("CropMode_NameInactive"));
         ToolTipService.SetToolTip(CropModeButton, _isCropMode
@@ -3512,6 +2877,7 @@ public sealed partial class MainWindow : Window
         UpdateCropOverlay();
         ApplyEditorPreview();
         UpdateSegmentControls();
+        RecordEdit();
     }
 
     private void RotateButton_Click(object sender, RoutedEventArgs e)
@@ -3532,6 +2898,7 @@ public sealed partial class MainWindow : Window
         UpdateApproximateCopyAvailability();
         UpdateSegmentControls();
         ValidateEditRange();
+        RecordEdit();
     }
 
     private void UpdateRotationControl()
@@ -3539,7 +2906,7 @@ public sealed partial class MainWindow : Window
         RotateButtonText.Text = $"{_additionalRotationDegreesClockwise}°";
         RotateButton.SetValue(Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty, Strings.Format("Rotate_Name", _additionalRotationDegreesClockwise));
         ToolTipService.SetToolTip(RotateButton, Strings.Format("Rotate_Tooltip", _additionalRotationDegreesClockwise));
-        CropModeButton.IsEnabled = _mediaInfo is not null && _additionalRotationDegreesClockwise == 0;
+        CropModeButton.IsEnabled = !_isExporting && _mediaInfo is not null && _additionalRotationDegreesClockwise == 0;
         ToolTipService.SetToolTip(CropModeButton, _additionalRotationDegreesClockwise == 0
             ? Strings.Get("CropMode_TooltipInactive")
             : Strings.Get("CropDisabledByRotation"));
@@ -3550,15 +2917,7 @@ public sealed partial class MainWindow : Window
         if (EditorPanel.Visibility == Visibility.Visible && _segments.Count > 0)
         {
             SaveEditorFieldsToCurrentSegment();
-            var remainingSegments = new List<EditSegment>();
-            foreach (var segment in _segments)
-            {
-                if (!segment.IsDeleted)
-                {
-                    remainingSegments.Add(segment);
-                }
-            }
-
+            var remainingSegments = SelectedClips();
             var hasSegmentTransforms = remainingSegments.Count != 1;
             if (!hasSegmentTransforms)
             {
@@ -3672,6 +3031,7 @@ public sealed partial class MainWindow : Window
         _cropDragOrigin = null;
         _cropDragPointerOrigin = null;
         _cropDragHandleOrigin = null;
+        RecordEdit();
         CropOverlayCanvas.ReleasePointerCapture(e.Pointer);
         e.Handled = true;
     }
@@ -3942,7 +3302,8 @@ public sealed partial class MainWindow : Window
 
     private void UpdateCropInfo()
     {
-        CropResetButton.IsEnabled = _crop.HasValue;
+        CropResetButton.Visibility = _crop.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        CropResetButton.IsEnabled = !_isExporting && _crop.HasValue;
         if (_mediaInfo is not { } media)
         {
             CropInfoText.Text = string.Empty;
@@ -3957,7 +3318,7 @@ public sealed partial class MainWindow : Window
         {
             foreach (var segment in _segments)
             {
-                if (!segment.IsDeleted)
+                if (!segment.IsDeleted && segment.EndSeconds > GetEditorRangeStart() && segment.StartSeconds < GetEditorRangeEnd())
                 {
                     effectiveCrop = segment.Crop;
                     effectiveRotation = segment.AdditionalRotationDegreesClockwise;
@@ -3990,7 +3351,7 @@ public sealed partial class MainWindow : Window
             {
                 _outputDirectory = folder.Path;
                 OutputFolderText.Text = folder.Path;
-                ToolTipService.SetToolTip(OutputFolderText, folder.Path);
+                ToolTipService.SetToolTip(OutputFolderButton, folder.Path);
             }
         }
         catch (Exception ex)
@@ -4016,6 +3377,14 @@ public sealed partial class MainWindow : Window
 
     private async void ExportButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isExporting)
+        {
+            return;
+        }
+        if (_isCropMode)
+        {
+            CropModeButton_Click(this, e);
+        }
         if (_mediaInfo is null || _loadedPath is null)
         {
             ShowError(Strings.Get("Error_NoEditableVideo"));
@@ -4031,21 +3400,8 @@ public sealed partial class MainWindow : Window
         }
 
         SaveEditorFieldsToCurrentSegment();
-        var remainingExportSegments = new List<EditSegment>();
-        var hasDeletedExportSegments = false;
-        foreach (var segment in _segments)
-        {
-            if (segment.IsDeleted)
-            {
-                hasDeletedExportSegments = true;
-            }
-            else
-            {
-                remainingExportSegments.Add(segment);
-            }
-        }
-
-        if (EditorPanel.Visibility == Visibility.Visible && _segments.Count > 0 && remainingExportSegments.Count == 0)
+        var remainingExportSegments = SelectedClips();
+        if (remainingExportSegments.Count == 0)
         {
             ShowError(Strings.Get("Error_TimeRangeInvalid"));
             return;
@@ -4058,11 +3414,11 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var copySegment = remainingExportSegments.Count > 0 ? remainingExportSegments[0] : null;
-        var copyCrop = copySegment is null ? _crop : copySegment.Crop;
-        var copyRotation = copySegment?.AdditionalRotationDegreesClockwise ?? _additionalRotationDegreesClockwise;
-        var copySpeed = copySegment?.Speed ?? _editSpeed;
-        var copyZoom = copySegment?.ZoomFactor ?? _editorZoomFactor;
+        var copySegment = remainingExportSegments[0];
+        var copyCrop = copySegment.Crop;
+        var copyRotation = copySegment.AdditionalRotationDegreesClockwise;
+        var copySpeed = copySegment.Speed;
+        var copyZoom = copySegment.ZoomFactor;
         if (mode == ExportMode.StreamCopyApproximate && copyCrop is not null)
         {
             ShowError(Strings.Get("Error_StreamCopyCropConflict"));
@@ -4101,75 +3457,20 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var useMultiSegmentExport = EditorPanel.Visibility == Visibility.Visible && (remainingExportSegments.Count != 1 || hasDeletedExportSegments);
-        ExportRequest request;
-        if (!useMultiSegmentExport)
-        {
-            request = new ExportRequest(
-                _loadedPath,
-                destination,
-                start,
-                end,
-                _crop,
-                mode,
-                AdditionalRotationDegreesClockwise: _additionalRotationDegreesClockwise,
-                PlaybackSpeed: _editSpeed,
-                OutputContainer: outputContainer,
-                ZoomFactor: _editorZoomFactor,
-                ZoomFocusX: _editorZoomFocusX,
-                ZoomFocusY: _editorZoomFocusY);
-        }
-        else
-        {
-            var exportSegments = new List<ExportSegment>();
-            foreach (var segment in remainingExportSegments)
-            {
-                exportSegments.Add(new ExportSegment(
-                    segment.StartSeconds,
-                    segment.EndSeconds,
-                    segment.Crop,
-                    segment.AdditionalRotationDegreesClockwise,
-                    segment.Speed,
-                    segment.ZoomFactor,
-                    segment.ZoomFocusX,
-                    segment.ZoomFocusY));
-            }
-
-            var firstRemaining = remainingExportSegments[0];
-            request = new ExportRequest(
-                _loadedPath,
-                destination,
-                start,
-                end,
-                firstRemaining.Crop,
-                mode,
-                AdditionalRotationDegreesClockwise: firstRemaining.AdditionalRotationDegreesClockwise,
-                PlaybackSpeed: firstRemaining.Speed,
-                OutputContainer: outputContainer,
-                ZoomFactor: firstRemaining.ZoomFactor,
-                ZoomFocusX: firstRemaining.ZoomFocusX,
-                ZoomFocusY: firstRemaining.ZoomFocusY,
-                Segments: exportSegments);
-        }
+        var request = EditorTimeline.CreateExport(_loadedPath, destination, mode, outputContainer, remainingExportSegments);
         var exportCancellation = new CancellationTokenSource();
         _exportCancellation = exportCancellation;
         var token = exportCancellation.Token;
-        _isExporting = true;
-        UpdateApproximateCopyAvailability();
+        SetExportBusy(true);
         NotificationBar.IsOpen = false;
         ExportProgressBar.Value = 0;
         ExportProgressBar.Visibility = Visibility.Visible;
         CancelExportButton.Visibility = Visibility.Visible;
         ExportButton.Content = Strings.Get("ExportButton_Exporting");
-        OutputContainerComboBox.IsEnabled = false;
-        ApproximateCopyCheckBox.IsEnabled = false;
-        OutputFolderButton.IsEnabled = false;
-        OutputNameBox.IsEnabled = false;
-        ValidateEditRange();
 
         var progress = new Progress<ExportProgress>(item =>
         {
-            if (_isClosing || token.IsCancellationRequested)
+            if (_isClosing || token.IsCancellationRequested || !ReferenceEquals(_exportCancellation, exportCancellation))
             {
                 return;
             }
@@ -4177,6 +3478,7 @@ public sealed partial class MainWindow : Window
             ExportProgressBar.IsIndeterminate = item.Phase is ExportProgressPhase.Preparing or ExportProgressPhase.Verifying;
             ExportProgressBar.Value = Math.Clamp(item.Fraction, 0, 1);
             EditRangeText.Text = item.Message;
+            ToolTipService.SetToolTip(EditRangeText, item.Message);
         });
 
         var exportTask = _exportService.ExportAsync(request, progress, token);
@@ -4235,15 +3537,25 @@ public sealed partial class MainWindow : Window
                     ExportProgressBar.Visibility = Visibility.Collapsed;
                     CancelExportButton.Visibility = Visibility.Collapsed;
                     ExportButton.Content = Strings.Get("ExportButton_Export");
-                    CancelEditButton.IsEnabled = true;
-                    UpdateApproximateCopyAvailability();
-                    OutputContainerComboBox.IsEnabled = true;
-                    OutputFolderButton.IsEnabled = true;
-                    OutputNameBox.IsEnabled = true;
-                    ValidateEditRange();
+                    SetExportBusy(false);
                 }
             }
         }
+    }
+
+    private void SetExportBusy(bool busy)
+    {
+        _isExporting = busy;
+        ApproximateCopyHost.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(EditRangeText, null);
+        TrimTimelineCanvas.IsHitTestVisible = !busy;
+        TrimStartBox.IsEnabled = TrimEndBox.IsEnabled = !busy;
+        MarkTrimStartButton.IsEnabled = MarkTrimEndButton.IsEnabled = !busy;
+        RotateButton.IsEnabled = EditSpeedButton.IsEnabled = !busy;
+        OutputContainerComboBox.IsEnabled = OutputFolderButton.IsEnabled = OutputNameBox.IsEnabled = !busy;
+        UpdateRotationControl();
+        UpdateSegmentControls();
+        ValidateEditRange();
     }
 
     private void CancelExportButton_Click(object sender, RoutedEventArgs e) => _exportCancellation?.Cancel();
@@ -4337,14 +3649,14 @@ public sealed partial class MainWindow : Window
         var cancellation = _exportCancellation;
         _exportCancellation = null;
         cancellation?.Cancel();
-        _isExporting = false;
+        if (_isExporting)
+        {
+            SetExportBusy(false);
+        }
         ExportProgressBar.IsIndeterminate = false;
         ExportProgressBar.Visibility = Visibility.Collapsed;
         CancelExportButton.Visibility = Visibility.Collapsed;
         ExportButton.Content = Strings.Get("ExportButton_Export");
-        OutputContainerComboBox.IsEnabled = true;
-        OutputFolderButton.IsEnabled = true;
-        OutputNameBox.IsEnabled = true;
     }
 
     private async void SaveFrameButton_Click(object sender, RoutedEventArgs e)
@@ -4585,19 +3897,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private sealed class EditSegment
-    {
-        public double StartSeconds;
-        public double EndSeconds;
-        public CropRect? Crop;
-        public int AdditionalRotationDegreesClockwise;
-        public double ZoomFactor = 1;
-        public double ZoomFocusX = 0.5;
-        public double ZoomFocusY = 0.5;
-        public double Speed = 1;
-        public bool IsDeleted;
-    }
-
     [DllImport("user32.dll")]
     private static extern short GetKeyState(int key);
 
@@ -4745,8 +4044,7 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            // While the editor is open the range end must stop playback, so
-            // looping stays off and the saved setting is restored on close.
+            // Editing has its own range repeat. Never change the viewing preference.
             _player.SetRepeat(EditorPanel.Visibility == Visibility.Visible ? false : _settings.Repeat);
         }
         catch (Exception ex)
@@ -5815,6 +5113,7 @@ public sealed partial class MainWindow : Window
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
         _isClosing = true;
+        TrackPlayhead(false);
         _settingsSaveTimer?.Stop();
         _noticeTimer?.Stop();
         _controlsHideTimer?.Stop();
@@ -5861,7 +5160,9 @@ public sealed class TimelineThumbToolTipConverter : IValueConverter
 /// </summary>
 public sealed class TrimTimeFormatter : Windows.Globalization.NumberFormatting.INumberFormatter2, Windows.Globalization.NumberFormatting.INumberParser
 {
-    public string FormatDouble(double value)
+    public string FormatDouble(double value) => FormatSeconds(value);
+
+    internal static string FormatSeconds(double value)
     {
         if (!double.IsFinite(value) || value < 0)
         {
