@@ -17,6 +17,9 @@ $dependencies = @(
         Name = 'mpv'
         ArchiveName = 'mpv-dev-lgpl-x86_64-20261221-git-af4a2cd749.7z'
         ArchiveUrl = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-21-af4a2cd749/mpv-dev-lgpl-x86_64-20261221-git-af4a2cd749.7z'
+        # zhongfly/mpv-winbuild removes its releases after about a month.
+        # The same archive is attached to the SILframe release and used when the first URL is gone.
+        ArchiveMirrorUrl = 'https://github.com/tomhda/SILframe/releases/download/v1.2.1/mpv-dev-lgpl-x86_64-20261221-git-af4a2cd749.7z'
         ArchiveSha256 = '32f644986efc0fe61088b572259d8897933c437a3825d08a1530687bd497e58a'
         Members = @('libmpv-2.dll')
         Payloads = @(
@@ -31,6 +34,7 @@ $dependencies = @(
         Name = 'ffmpeg'
         ArchiveName = 'ffmpeg-9.1-essentials_build.7z'
         ArchiveUrl = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z'
+        ArchiveMirrorUrl = ''
         ArchiveSha256 = '835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c'
         Members = @(
             'ffmpeg-9.1-essentials_build/bin/ffmpeg.exe',
@@ -105,6 +109,7 @@ function Assert-Hash {
 function Get-VerifiedDownload {
     param(
         [Parameter(Mandatory = $true)][string]$Url,
+        [string]$MirrorUrl,
         [Parameter(Mandatory = $true)][string]$CachePath,
         [Parameter(Mandatory = $true)][string]$ExpectedSha256,
         [Parameter(Mandatory = $true)][string]$Label
@@ -121,7 +126,15 @@ function Get-VerifiedDownload {
 
     $downloadPath = Join-Path (Split-Path -Parent $CachePath) ('download-' + [Guid]::NewGuid().ToString('N') + '.part')
     Write-Host "ダウンロード中: $Label"
-    Invoke-WebRequest -Uri $Url -OutFile $downloadPath -UseBasicParsing -TimeoutSec 600
+    try {
+        Invoke-WebRequest -Uri $Url -OutFile $downloadPath -UseBasicParsing -TimeoutSec 600
+    }
+    catch {
+        if (-not $MirrorUrl) { throw }
+        Write-Warning "取得できなかったため、控えの URL から取得します: $Label ($($_.Exception.Message))"
+        if (Test-Path -LiteralPath $downloadPath) { Remove-Item -LiteralPath $downloadPath -Force }
+        Invoke-WebRequest -Uri $MirrorUrl -OutFile $downloadPath -UseBasicParsing -TimeoutSec 600
+    }
     Assert-Hash -Path $downloadPath -Expected $ExpectedSha256 -Label $Label
     Move-Item -LiteralPath $downloadPath -Destination $CachePath -Force
     return $CachePath
@@ -167,7 +180,7 @@ function Get-VerifiedArchive {
     }
 
     $cachePath = Join-Path $script:CacheRoot $Dependency.ArchiveName
-    return Get-VerifiedDownload -Url $Dependency.ArchiveUrl -CachePath $cachePath -ExpectedSha256 $Dependency.ArchiveSha256 -Label "$($Dependency.Name) archive"
+    return Get-VerifiedDownload -Url $Dependency.ArchiveUrl -MirrorUrl $Dependency.ArchiveMirrorUrl -CachePath $cachePath -ExpectedSha256 $Dependency.ArchiveSha256 -Label "$($Dependency.Name) archive"
 }
 
 function Expand-VerifiedMembers {
