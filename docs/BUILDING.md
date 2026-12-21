@@ -29,7 +29,7 @@ To stage the dependencies somewhere else, or to use archives you already have, c
 
 ```powershell
 $bootstrapScript = Join-Path (Join-Path $PWD 'tools') 'bootstrap-dependencies.ps1'
-& $bootstrapScript -InstallRoot 'D:/SILframe-stage' -CacheRoot 'D:/SILframe-cache' -MpvArchivePath 'D:/archives/mpv-dev-lgpl-x86_64-20260925-git-35af06172b.7z' -FfmpegArchivePath 'D:/archives/ffmpeg-9.0.2-essentials_build.7z'
+& $bootstrapScript -InstallRoot 'D:/SILframe-stage' -CacheRoot 'D:/SILframe-cache' -MpvArchivePath 'D:/archives/mpv-dev-lgpl-x86_64-20261221-git-af4a2cd749.7z' -FfmpegArchivePath 'D:/archives/ffmpeg-9.1-essentials_build.7z'
 ```
 
 ## Build the installer

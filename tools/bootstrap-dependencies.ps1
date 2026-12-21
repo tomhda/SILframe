@@ -15,49 +15,49 @@ if (-not $CacheRoot) { $CacheRoot = Join-Path $PSScriptRoot '.cache' }
 $dependencies = @(
     [pscustomobject]@{
         Name = 'mpv'
-        ArchiveName = 'mpv-dev-lgpl-x86_64-20260925-git-35af06172b.7z'
-        ArchiveUrl = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-09-25-35af06172b/mpv-dev-lgpl-x86_64-20260925-git-35af06172b.7z'
-        ArchiveSha256 = 'f86c2c942fa911aa0c6bc678fe5d17ae8e66e0f2aa17f8db88a03907c77ca498'
+        ArchiveName = 'mpv-dev-lgpl-x86_64-20261221-git-af4a2cd749.7z'
+        ArchiveUrl = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-21-af4a2cd749/mpv-dev-lgpl-x86_64-20261221-git-af4a2cd749.7z'
+        ArchiveSha256 = '32f644986efc0fe61088b572259d8897933c437a3825d08a1530687bd497e58a'
         Members = @('libmpv-2.dll')
         Payloads = @(
             [pscustomobject]@{
                 Member = 'libmpv-2.dll'
                 Destination = 'vendor\mpv\libmpv-2.dll'
-                Sha256 = '675f8a46972bbc1ff969e54ae155f613e2f73b0190b7ed2781319d80677aeb4e'
+                Sha256 = '79b8612eca071a4c797d2be3585360ca7abb4b0fcc1eb870a50b1d9fde4d079e'
             }
         )
     },
     [pscustomobject]@{
         Name = 'ffmpeg'
-        ArchiveName = 'ffmpeg-9.0.2-essentials_build.7z'
-        ArchiveUrl = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.7z'
-        ArchiveSha256 = '4705843ccaaf54257c16ad90f3e952ece33c17df964ecf7bfdbb0f49c7171077'
+        ArchiveName = 'ffmpeg-9.1-essentials_build.7z'
+        ArchiveUrl = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z'
+        ArchiveSha256 = '835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c'
         Members = @(
-            'ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe',
-            'ffmpeg-9.0.2-essentials_build/bin/ffprobe.exe',
-            'ffmpeg-9.0.2-essentials_build/LICENSE',
-            'ffmpeg-9.0.2-essentials_build/README.txt'
+            'ffmpeg-9.1-essentials_build/bin/ffmpeg.exe',
+            'ffmpeg-9.1-essentials_build/bin/ffprobe.exe',
+            'ffmpeg-9.1-essentials_build/LICENSE',
+            'ffmpeg-9.1-essentials_build/README.txt'
         )
         Payloads = @(
             [pscustomobject]@{
-                Member = 'ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe'
+                Member = 'ffmpeg-9.1-essentials_build/bin/ffmpeg.exe'
                 Destination = 'vendor\ffmpeg\ffmpeg.exe'
-                Sha256 = '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec'
+                Sha256 = 'ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07'
             },
             [pscustomobject]@{
-                Member = 'ffmpeg-9.0.2-essentials_build/bin/ffprobe.exe'
+                Member = 'ffmpeg-9.1-essentials_build/bin/ffprobe.exe'
                 Destination = 'vendor\ffmpeg\ffprobe.exe'
-                Sha256 = 'f0d36ecbbdd3bcfac3efa078c96c7271c2e68b3810595552ac3b7f17e9a65c52'
+                Sha256 = 'df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08'
             },
             [pscustomobject]@{
-                Member = 'ffmpeg-9.0.2-essentials_build/LICENSE'
+                Member = 'ffmpeg-9.1-essentials_build/LICENSE'
                 Destination = 'vendor\ffmpeg\LICENSE.txt'
                 Sha256 = '8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903'
             },
             [pscustomobject]@{
-                Member = 'ffmpeg-9.0.2-essentials_build/README.txt'
+                Member = 'ffmpeg-9.1-essentials_build/README.txt'
                 Destination = 'vendor\ffmpeg\README.txt'
-                Sha256 = '0342de6bb39dd421cbec2c00d89ad274b640d75ad3f2cab09ffd647ce2d8f949'
+                Sha256 = '693a04eb542211fceb84169b073578311c0fed751d716ff90806e0818c71e780'
             }
         )
     }
@@ -66,14 +66,14 @@ $dependencies = @(
 $mpvSourceFiles = @(
     [pscustomobject]@{
         Name = 'mpv LGPL license text'
-        Url = 'https://raw.githubusercontent.com/mpv-player/mpv/35af06172be5199212e0406878bd0fde532d080d/LICENSE.LGPL'
+        Url = 'https://raw.githubusercontent.com/mpv-player/mpv/af4a2cd74959d5f734f3d772dae7362c661cf740/LICENSE.LGPL'
         CacheName = 'mpv-LICENSE.LGPL'
         Destination = 'vendor\mpv\LICENSE.LGPL.txt'
         Sha256 = '72b672113d642cbb8ef5dcc76938db801983c56e50b1400ab930f1a64d6dc8d9'
     },
     [pscustomobject]@{
         Name = 'mpv copyright and component license notes'
-        Url = 'https://raw.githubusercontent.com/mpv-player/mpv/35af06172be5199212e0406878bd0fde532d080d/Copyright'
+        Url = 'https://raw.githubusercontent.com/mpv-player/mpv/af4a2cd74959d5f734f3d772dae7362c661cf740/Copyright'
         CacheName = 'mpv-Copyright'
         Destination = 'vendor\mpv\Copyright.txt'
         Sha256 = 'bfe9ee4cceabcb8ecbfadf208d04156f73d801e6a57369a5606bb8341e204a23'

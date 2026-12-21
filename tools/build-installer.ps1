@@ -91,9 +91,9 @@ foreach ($relativePath in $requiredFiles) {
 }
 
 $pinnedFiles = @(
-    [pscustomobject]@{ Path = 'libmpv-2.dll'; Sha256 = '675f8a46972bbc1ff969e54ae155f613e2f73b0190b7ed2781319d80677aeb4e' },
-    [pscustomobject]@{ Path = 'Media\ffmpeg.exe'; Sha256 = '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec' },
-    [pscustomobject]@{ Path = 'Media\ffprobe.exe'; Sha256 = 'f0d36ecbbdd3bcfac3efa078c96c7271c2e68b3810595552ac3b7f17e9a65c52' }
+    [pscustomobject]@{ Path = 'libmpv-2.dll'; Sha256 = '79b8612eca071a4c797d2be3585360ca7abb4b0fcc1eb870a50b1d9fde4d079e' },
+    [pscustomobject]@{ Path = 'Media\ffmpeg.exe'; Sha256 = 'ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07' },
+    [pscustomobject]@{ Path = 'Media\ffprobe.exe'; Sha256 = 'df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08' }
 )
 foreach ($expected in $pinnedFiles) {
     $filePath = Join-Path $releasePath $expected.Path

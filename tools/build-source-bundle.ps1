@@ -23,9 +23,9 @@ if (-not $outputPath.StartsWith($requiredOutputPrefix, [System.StringComparison]
 
 $archives = @(
     [pscustomobject]@{
-        Name = 'ffmpeg-946fcce07b-source.tar.gz'
-        Url = 'https://github.com/FFmpeg/FFmpeg/archive/946fcce07b6dcd0331c8cc609192aeff5e1924f8.tar.gz'
-        Sha256 = '0aa2b1de2a5698b20a23e93d539a9a8e82ca0117496c5bdf05d198805f42bb3b'
+        Name = 'ffmpeg-74e4393595-source.tar.gz'
+        Url = 'https://github.com/FFmpeg/FFmpeg/archive/74e4393595cf2b5857f0da925c4e0dd74ea306e5.tar.gz'
+        Sha256 = '4ae3618b0d38a14bb8f86a6b90de63c4b6b55d4de8e812a4900d07d2188b54de'
     },
     [pscustomobject]@{
         Name = 'x264-0480cb05-source.tar.gz'
@@ -33,9 +33,9 @@ $archives = @(
         Sha256 = 'd0967a1348c85dfde363bb52610403be898171493100561efa0dd05d5fd1ae50'
     },
     [pscustomobject]@{
-        Name = 'mpv-35af06172b-source.tar.gz'
-        Url = 'https://github.com/mpv-player/mpv/archive/35af06172be5199212e0406878bd0fde532d080d.tar.gz'
-        Sha256 = '542536b057860ac0b1dae9e11b47120f97b3a13318f8746655b0d035b01a7a11'
+        Name = 'mpv-af4a2cd749-source.tar.gz'
+        Url = 'https://github.com/mpv-player/mpv/archive/af4a2cd74959d5f734f3d772dae7362c661cf740.tar.gz'
+        Sha256 = '9e587b1f900cfd8014c6cfe58daead7f254a5fde3b0df5f8575729bf2998958c'
     }
 )
 

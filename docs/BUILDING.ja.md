@@ -24,7 +24,7 @@ Release は `artifacts\release\win-x64` に生成されます。スクリプト�
 
 ```powershell
 $bootstrapScript = Join-Path (Join-Path $PWD 'tools') 'bootstrap-dependencies.ps1'
-& $bootstrapScript -InstallRoot 'D:/SILframe-stage' -CacheRoot 'D:/SILframe-cache' -MpvArchivePath 'D:/archives/mpv-dev-lgpl-x86_64-20260925-git-35af06172b.7z' -FfmpegArchivePath 'D:/archives/ffmpeg-9.0.2-essentials_build.7z'
+& $bootstrapScript -InstallRoot 'D:/SILframe-stage' -CacheRoot 'D:/SILframe-cache' -MpvArchivePath 'D:/archives/mpv-dev-lgpl-x86_64-20261221-git-af4a2cd749.7z' -FfmpegArchivePath 'D:/archives/ffmpeg-9.1-essentials_build.7z'
 ```
 
 `build-release.ps1` は既定で依存を再検証します。すでに取得済みでネット接続がない場合は `-SkipDependencyBootstrap` を指定できます。その場合も `vendor\` 内の全バイナリとライセンス文書の SHA-256 を照合します。出力先を変えるときは、リポジトリ内のパスを `-OutputDirectory` に指定してください。

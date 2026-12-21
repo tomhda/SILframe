@@ -58,11 +58,11 @@ if ($targetFrameworkValues.Count -eq 0) {
 }
 $binaryOutputRoot = Join-Path (Split-Path -Parent $projectPath) ("bin\Release\{0}\win-x64" -f $targetFrameworkValues[0])
 $expectedFiles = @(
-    [pscustomobject]@{ Path = 'vendor\mpv\libmpv-2.dll'; Sha256 = '675f8a46972bbc1ff969e54ae155f613e2f73b0190b7ed2781319d80677aeb4e' },
-    [pscustomobject]@{ Path = 'vendor\ffmpeg\ffmpeg.exe'; Sha256 = '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec' },
-    [pscustomobject]@{ Path = 'vendor\ffmpeg\ffprobe.exe'; Sha256 = 'f0d36ecbbdd3bcfac3efa078c96c7271c2e68b3810595552ac3b7f17e9a65c52' },
+    [pscustomobject]@{ Path = 'vendor\mpv\libmpv-2.dll'; Sha256 = '79b8612eca071a4c797d2be3585360ca7abb4b0fcc1eb870a50b1d9fde4d079e' },
+    [pscustomobject]@{ Path = 'vendor\ffmpeg\ffmpeg.exe'; Sha256 = 'ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07' },
+    [pscustomobject]@{ Path = 'vendor\ffmpeg\ffprobe.exe'; Sha256 = 'df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08' },
     [pscustomobject]@{ Path = 'vendor\ffmpeg\LICENSE.txt'; Sha256 = '8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903' },
-    [pscustomobject]@{ Path = 'vendor\ffmpeg\README.txt'; Sha256 = '0342de6bb39dd421cbec2c00d89ad274b640d75ad3f2cab09ffd647ce2d8f949' },
+    [pscustomobject]@{ Path = 'vendor\ffmpeg\README.txt'; Sha256 = '693a04eb542211fceb84169b073578311c0fed751d716ff90806e0818c71e780' },
     [pscustomobject]@{ Path = 'vendor\mpv\LICENSE.LGPL.txt'; Sha256 = '72b672113d642cbb8ef5dcc76938db801983c56e50b1400ab930f1a64d6dc8d9' },
     [pscustomobject]@{ Path = 'vendor\mpv\Copyright.txt'; Sha256 = 'bfe9ee4cceabcb8ecbfadf208d04156f73d801e6a57369a5606bb8341e204a23' }
 )
@@ -156,9 +156,9 @@ Copy-Item -LiteralPath $windowsAppSdkLicense -Destination (Join-Path $noticesPat
 $publishedFiles = @(
     [pscustomobject]@{ Path = 'SILframe.exe'; Sha256 = $null },
     [pscustomobject]@{ Path = 'silframe-cli.exe'; Sha256 = $null },
-    [pscustomobject]@{ Path = 'libmpv-2.dll'; Sha256 = '675f8a46972bbc1ff969e54ae155f613e2f73b0190b7ed2781319d80677aeb4e' },
-    [pscustomobject]@{ Path = 'Media\ffmpeg.exe'; Sha256 = '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec' },
-    [pscustomobject]@{ Path = 'Media\ffprobe.exe'; Sha256 = 'f0d36ecbbdd3bcfac3efa078c96c7271c2e68b3810595552ac3b7f17e9a65c52' }
+    [pscustomobject]@{ Path = 'libmpv-2.dll'; Sha256 = '79b8612eca071a4c797d2be3585360ca7abb4b0fcc1eb870a50b1d9fde4d079e' },
+    [pscustomobject]@{ Path = 'Media\ffmpeg.exe'; Sha256 = 'ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07' },
+    [pscustomobject]@{ Path = 'Media\ffprobe.exe'; Sha256 = 'df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08' }
 )
 foreach ($published in $publishedFiles) {
     $path = Join-Path $outputPath $published.Path
